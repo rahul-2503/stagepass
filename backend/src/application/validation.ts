@@ -37,3 +37,24 @@ export function requireWholeNumber(value: number, fieldName: string, min = 1): n
   }
   return value;
 }
+
+/**
+ * Ensures a number is finite and non-negative, rounded to 2 decimal places for currency values.
+ */
+export function requireNonNegativePrice(value: number, fieldName: string): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+    throw new ValidationError(`${fieldName} must be a non-negative number`);
+  }
+  return Math.round(value * 100) / 100;
+}
+
+/**
+ * Parses a date string and returns its canonical ISO 8601 timestamp and epoch milliseconds.
+ */
+export function parseIsoDate(raw: string, fieldName: string): { iso: string; ms: number } {
+  const ms = Date.parse(raw);
+  if (!raw || Number.isNaN(ms)) {
+    throw new ValidationError(`Invalid date format for ${fieldName}`);
+  }
+  return { iso: new Date(ms).toISOString(), ms };
+}

@@ -3,7 +3,12 @@ import { Event, EventSearchCriteria } from '../domain/entities/Event';
 import { NotFoundError, ValidationError } from '../domain/errors/DomainError';
 import { IClock } from '../domain/ports/IClock';
 import { IEventRepository } from '../domain/ports/IEventRepository';
-import { requireNonEmptyString, requireWholeNumber } from './validation';
+import {
+  parseIsoDate,
+  requireNonEmptyString,
+  requireNonNegativePrice,
+  requireWholeNumber,
+} from './validation';
 
 export interface CreateEventInput {
   eventCode: string;
@@ -53,39 +58,41 @@ export class EventService {
   }
 
   async searchEvents(criteria: EventSearchCriteria): Promise<Event[]> {
-    if (
-      criteria.minPrice !== undefined &&
-      (typeof criteria.minPrice !== 'number' || !Number.isFinite(criteria.minPrice) || criteria.minPrice < 0)
-    ) {
-      throw new ValidationError('Minimum price must be a non-negative number');
-    }
-    if (
-      criteria.maxPrice !== undefined &&
-      (typeof criteria.maxPrice !== 'number' || !Number.isFinite(criteria.maxPrice) || criteria.maxPrice < 0)
-    ) {
-      throw new ValidationError('Maximum price must be a non-negative number');
-    }
-    if (
-      criteria.minPrice !== undefined &&
-      criteria.maxPrice !== undefined &&
-      criteria.minPrice > criteria.maxPrice
-    ) {
+    const minPrice =
+      criteria.minPrice !== undefined
+        ? requireNonNegativePrice(criteria.minPrice, 'Minimum price')
+        : undefined;
+    const maxPrice =
+      criteria.maxPrice !== undefined
+        ? requireNonNegativePrice(criteria.maxPrice, 'Maximum price')
+        : undefined;
+
+    if (minPrice !== undefined && maxPrice !== undefined && minPrice > maxPrice) {
       throw new ValidationError('Minimum price cannot exceed maximum price');
     }
 
-    const startMs = criteria.startDate ? this.parseDateMs(criteria.startDate, 'startDate') : undefined;
-    const endMs = criteria.endDate ? this.parseDateMs(criteria.endDate, 'endDate') : undefined;
-    if (startMs !== undefined && endMs !== undefined && startMs > endMs) {
+    const start = criteria.startDate ? parseIsoDate(criteria.startDate, 'startDate') : undefined;
+    const end = criteria.endDate ? parseIsoDate(criteria.endDate, 'endDate') : undefined;
+    if (start && end && start.ms > end.ms) {
       throw new ValidationError('Start date cannot be after end date');
     }
 
-    return this.eventRepo.search(criteria, this.clock.now());
+    return this.eventRepo.search(
+      {
+        ...criteria,
+        minPrice,
+        maxPrice,
+        startDate: start?.iso,
+        endDate: end?.iso,
+      },
+      this.clock.now()
+    );
   }
 
   async updateEvent(id: string, input: UpdateEventInput): Promise<Event> {
     const existing = await this.getEventById(id);
 
-    const merged: CreateEventInput = {
+    const validated = this.validateEventFields({
       eventCode: input.eventCode ?? existing.eventCode,
       name: input.name ?? existing.name,
       venue: input.venue ?? existing.venue,
@@ -93,9 +100,8 @@ export class EventService {
       dateTime: input.dateTime ?? existing.dateTime,
       ticketPrice: input.ticketPrice ?? existing.ticketPrice,
       seatsAvailable: input.seatsAvailable ?? existing.seatsAvailable,
-    };
+    });
 
-    const validated = this.validateEventFields(merged);
     const codeChanged =
       existing.eventCode.toUpperCase() !== validated.eventCode.toUpperCase();
 
@@ -127,38 +133,14 @@ export class EventService {
   }
 
   private validateEventFields(input: CreateEventInput): CreateEventInput {
-    const eventCode = requireNonEmptyString(input.eventCode, 'Event code');
-    const name = requireNonEmptyString(input.name, 'Event name');
-    const venue = requireNonEmptyString(input.venue, 'Venue');
-    const category = requireNonEmptyString(input.category, 'Category');
-    const dateMs = this.parseDateMs(input.dateTime, 'dateTime');
-
-    if (
-      typeof input.ticketPrice !== 'number' ||
-      !Number.isFinite(input.ticketPrice) ||
-      input.ticketPrice < 0
-    ) {
-      throw new ValidationError('Ticket price must be a non-negative number');
-    }
-
-    const seatsAvailable = requireWholeNumber(input.seatsAvailable, 'Seats available', 0);
-
     return {
-      eventCode,
-      name,
-      venue,
-      category,
-      dateTime: new Date(dateMs).toISOString(),
-      ticketPrice: Math.round(input.ticketPrice * 100) / 100,
-      seatsAvailable,
+      eventCode: requireNonEmptyString(input.eventCode, 'Event code'),
+      name: requireNonEmptyString(input.name, 'Event name'),
+      venue: requireNonEmptyString(input.venue, 'Venue'),
+      category: requireNonEmptyString(input.category, 'Category'),
+      dateTime: parseIsoDate(input.dateTime, 'dateTime').iso,
+      ticketPrice: requireNonNegativePrice(input.ticketPrice, 'Ticket price'),
+      seatsAvailable: requireWholeNumber(input.seatsAvailable, 'Seats available', 0),
     };
-  }
-
-  private parseDateMs(raw: string, fieldName: string): number {
-    const parsed = Date.parse(raw);
-    if (!raw || Number.isNaN(parsed)) {
-      throw new ValidationError(`Invalid date format for ${fieldName}`);
-    }
-    return parsed;
   }
 }
