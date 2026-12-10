@@ -7,6 +7,7 @@ import {
 import { IAuthGateway } from '../domain/ports/IAuthGateway';
 import { IClock } from '../domain/ports/IClock';
 import { IUserRepository } from '../domain/ports/IUserRepository';
+import { normalizeEmail, requireNonEmptyString } from './validation';
 
 export interface RegisterInput {
   name: string;
@@ -25,8 +26,6 @@ export interface AuthResult {
   user: User;
 }
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
 /**
  * Coordinates user registration and login across the identity provider and user profile store.
  */
@@ -39,15 +38,8 @@ export class AuthService {
   ) {}
 
   async register(input: RegisterInput): Promise<AuthResult> {
-    const name = input.name.trim();
-    const email = input.email.trim().toLowerCase();
-
-    if (name.length < 2) {
-      throw new ValidationError('Name must be at least 2 characters long');
-    }
-    if (!EMAIL_PATTERN.test(email)) {
-      throw new ValidationError('A valid email address is required');
-    }
+    const name = requireNonEmptyString(input.name, 'Name', 2);
+    const email = normalizeEmail(input.email);
     if (!input.password || input.password.length < 6) {
       throw new ValidationError('Password must be at least 6 characters long');
     }
@@ -89,10 +81,7 @@ export class AuthService {
   }
 
   async login(input: LoginInput): Promise<AuthResult> {
-    const email = input.email.trim().toLowerCase();
-    if (!EMAIL_PATTERN.test(email)) {
-      throw new ValidationError('A valid email address is required');
-    }
+    const email = normalizeEmail(input.email);
     if (!input.password) {
       throw new ValidationError('Password is required');
     }
