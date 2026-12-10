@@ -1,0 +1,28 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+build/
+
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+*serviceAccountKey*.json
+
+# Local cache / temp workaround & logs
+.devcache/
+*.log
+npm-debug.log*
+firebase-debug.log*
+ui-debug.log*
+
+# Coverage & test artifacts (reports kept intentionally under docs/test-report/)
+backend/coverage/
+frontend/coverage/
+
+# OS & bundles
+.DS_Store
+Thumbs.db
+*.bundle
