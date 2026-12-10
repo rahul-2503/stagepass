@@ -1,0 +1,420 @@
+import { describe, it, expect, beforeEach } from 'vitest';
+import request from 'supertest';
+import { createApp } from '../../src/app';
+import { AuthService } from '../../src/application/AuthService';
+import { EventService } from '../../src/application/EventService';
+import { BookingService } from '../../src/application/BookingService';
+import { ITokenVerifier, IAuthGateway } from '../../src/domain/ports/IAuthGateway';
+import { IUserRepository } from '../../src/domain/ports/IUserRepository';
+import { IEventRepository } from '../../src/domain/ports/IEventRepository';
+import { IBookingRepository } from '../../src/domain/ports/IBookingRepository';
+import { IClock } from '../../src/domain/ports/IClock';
+import { User, AuthenticatedUser } from '../../src/domain/entities/User';
+import { Event, EventSearchCriteria } from '../../src/domain/entities/Event';
+import { Booking } from '../../src/domain/entities/Booking';
+import { ConflictError, UnauthorizedError } from '../../src/domain/errors/DomainError';
+
+describe('REST API Integration (Express + Supertest)', () => {
+  let nowDate: Date;
+  let users: Map<string, User>;
+  let passwords: Map<string, string>;
+  let events: Map<string, Event>;
+  let bookings: Map<string, Booking>;
+  let app: ReturnType<typeof createApp>;
+
+  beforeEach(() => {
+    nowDate = new Date('2026-12-11T10:00:00.000Z');
+    users = new Map();
+    passwords = new Map();
+    events = new Map();
+    bookings = new Map();
+
+    const clock: IClock = { now: () => nowDate };
+
+    const userRepo: IUserRepository = {
+      findById: async (id) => users.get(id) ?? null,
+      findByEmail: async (email) =>
+        Array.from(users.values()).find((u) => u.email === email) ?? null,
+      create: async (user) => {
+        users.set(user.id, user);
+        return user;
+      },
+    };
+
+    const authGateway: IAuthGateway = {
+      registerUser: async ({ name, email, password, role }) => {
+        const uid = `uid-${users.size + 1}`;
+        passwords.set(email, password);
+        return { uid, name, email, role, token: `token:${uid}:${role}` };
+      },
+      loginUser: async (email, password) => {
+        const user = Array.from(users.values()).find((u) => u.email === email);
+        if (!user || passwords.get(email) !== password) {
+          throw new UnauthorizedError('Invalid email or password');
+        }
+        return {
+          uid: user.id,
+          name: user.name,
+          email: user.email,
+          role: user.role,
+          token: `token:${user.id}:${user.role}`,
+        };
+      },
+      deleteUser: async () => undefined,
+    };
+
+    const tokenVerifier: ITokenVerifier = {
+      verifyToken: async (token: string): Promise<AuthenticatedUser> => {
+        const parts = token.split(':');
+        if (parts.length !== 3 || parts[0] !== 'token') {
+          throw new UnauthorizedError('Invalid or expired token');
+        }
+        const user = users.get(parts[1]);
+        if (!user) {
+          throw new UnauthorizedError('Unknown user token');
+        }
+        return { id: user.id, email: user.email, name: user.name, role: user.role };
+      },
+    };
+
+    const eventRepo: IEventRepository = {
+      findById: async (id) => events.get(id) ?? null,
+      findUpcoming: async (now) =>
+        Array.from(events.values())
+          .filter((e) => new Date(e.dateTime) > now)
+          .sort((a, b) => new Date(a.dateTime).getTime() - new Date(b.dateTime).getTime()),
+      search: async (criteria: EventSearchCriteria, now) =>
+        Array.from(events.values()).filter((e) => {
+          if (!criteria.includePast && new Date(e.dateTime) <= now) return false;
+          if (criteria.name && !e.name.toLowerCase().includes(criteria.name.toLowerCase())) return false;
+          if (criteria.venue && !e.venue.toLowerCase().includes(criteria.venue.toLowerCase())) return false;
+          if (criteria.category && e.category.toLowerCase() !== criteria.category.toLowerCase()) return false;
+          if (criteria.minPrice !== undefined && e.ticketPrice < criteria.minPrice) return false;
+          if (criteria.maxPrice !== undefined && e.ticketPrice > criteria.maxPrice) return false;
+          if (criteria.startDate && new Date(e.dateTime) < new Date(criteria.startDate)) return false;
+          if (criteria.endDate && new Date(e.dateTime) > new Date(criteria.endDate)) return false;
+          return true;
+        }),
+      create: async (event) => {
+        for (const existing of events.values()) {
+          if (existing.eventCode.toUpperCase() === event.eventCode.toUpperCase()) {
+            throw new ConflictError(`Event code '${event.eventCode}' already exists`);
+          }
+        }
+        events.set(event.id, event);
+        return event;
+      },
+      update: async (event) => {
+        for (const existing of events.values()) {
+          if (
+            existing.id !== event.id &&
+            existing.eventCode.toUpperCase() === event.eventCode.toUpperCase()
+          ) {
+            throw new ConflictError(`Event code '${event.eventCode}' already exists`);
+          }
+        }
+        events.set(event.id, event);
+        return event;
+      },
+      delete: async (id) => {
+        events.delete(id);
+      },
+      updateSeats: async (event) => {
+        events.set(event.id, event);
+        return event;
+      },
+    };
+
+    const bookingRepo: IBookingRepository = {
+      findById: async (id) => bookings.get(id) ?? null,
+      findByUserId: async (userId) =>
+        Array.from(bookings.values())
+          .filter((b) => b.userId === userId)
+          .sort((a, b) => new Date(b.bookedAt).getTime() - new Date(a.bookedAt).getTime()),
+      createBookingAndDecrementSeats: async (booking, updatedEvent) => {
+        events.set(updatedEvent.id, updatedEvent);
+        bookings.set(booking.id, booking);
+        return booking;
+      },
+      cancelBookingAndRestoreSeats: async (cancelledBooking, updatedEvent) => {
+        events.set(updatedEvent.id, updatedEvent);
+        bookings.set(cancelledBooking.id, cancelledBooking);
+        return cancelledBooking;
+      },
+    };
+
+    const authService = new AuthService(userRepo, authGateway, clock, 'admin-secret');
+    const eventService = new EventService(eventRepo, clock);
+    const bookingService = new BookingService(bookingRepo, eventRepo, clock);
+
+    app = createApp({
+      authService,
+      eventService,
+      bookingService,
+      tokenVerifier,
+      corsOrigin: 'http://localhost:5173',
+    });
+  });
+
+  async function registerAndGetTokens() {
+    const adminRes = await request(app).post('/api/auth/register').send({
+      name: 'Admin',
+      email: 'admin@stagepass.dev',
+      password: 'password123',
+      adminSecret: 'admin-secret',
+    });
+    const userRes = await request(app).post('/api/auth/register').send({
+      name: 'Riya',
+      email: 'riya@stagepass.dev',
+      password: 'password123',
+    });
+    const otherRes = await request(app).post('/api/auth/register').send({
+      name: 'Kabir',
+      email: 'kabir@stagepass.dev',
+      password: 'password123',
+    });
+    return {
+      adminToken: adminRes.body.token as string,
+      userToken: userRes.body.token as string,
+      otherToken: otherRes.body.token as string,
+    };
+  }
+
+  it('registers, logs in, and rejects protected endpoints without Bearer token', async () => {
+    const unauth = await request(app).get('/api/events');
+    expect(unauth.status).toBe(401);
+
+    const regRes = await request(app).post('/api/auth/register').send({
+      name: 'Riya',
+      email: 'riya@stagepass.dev',
+      password: 'password123',
+    });
+    expect(regRes.status).toBe(201);
+    expect(regRes.body.token).toBeTruthy();
+    expect(regRes.body.user.role).toBe('user');
+
+    const loginRes = await request(app).post('/api/auth/login').send({
+      email: 'riya@stagepass.dev',
+      password: 'password123',
+    });
+    expect(loginRes.status).toBe(200);
+    expect(loginRes.body.token).toBeTruthy();
+  });
+
+  it('enforces admin-only RBAC on create, update, delete, and add-seats endpoints', async () => {
+    const { adminToken, userToken } = await registerAndGetTokens();
+
+    const userCreate = await request(app)
+      .post('/api/events')
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({
+        eventCode: 'CON-1',
+        name: 'Concert',
+        venue: 'Arena',
+        category: 'concert',
+        dateTime: '2026-12-25T18:00:00.000Z',
+        ticketPrice: 500,
+        seatsAvailable: 50,
+      });
+    expect(userCreate.status).toBe(403);
+
+    const adminCreate = await request(app)
+      .post('/api/events')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        eventCode: 'CON-1',
+        name: 'Concert',
+        venue: 'Arena',
+        category: 'concert',
+        dateTime: '2026-12-25T18:00:00.000Z',
+        ticketPrice: 500,
+        seatsAvailable: 50,
+      });
+    expect(adminCreate.status).toBe(201);
+    const eventId = adminCreate.body.event.id;
+
+    // Duplicate event code returns 409
+    const duplicate = await request(app)
+      .post('/api/events')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        eventCode: 'con-1',
+        name: 'Another',
+        venue: 'Arena 2',
+        category: 'concert',
+        dateTime: '2026-12-26T18:00:00.000Z',
+        ticketPrice: 700,
+        seatsAvailable: 20,
+      });
+    expect(duplicate.status).toBe(409);
+
+    // Regular user cannot update, add seats, or delete
+    expect(
+      (
+        await request(app)
+          .put(`/api/events/${eventId}`)
+          .set('Authorization', `Bearer ${userToken}`)
+          .send({ name: 'Hacked' })
+      ).status
+    ).toBe(403);
+
+    expect(
+      (
+        await request(app)
+          .post(`/api/events/${eventId}/add-seats`)
+          .set('Authorization', `Bearer ${userToken}`)
+          .send({ seats: 10 })
+      ).status
+    ).toBe(403);
+
+    expect(
+      (
+        await request(app)
+          .delete(`/api/events/${eventId}`)
+          .set('Authorization', `Bearer ${userToken}`)
+      ).status
+    ).toBe(403);
+
+    // Admin adds seats and updates event
+    const addSeatsRes = await request(app)
+      .post(`/api/events/${eventId}/add-seats`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ seats: 50 });
+    expect(addSeatsRes.status).toBe(200);
+    expect(addSeatsRes.body.event.seatsAvailable).toBe(100);
+
+    const updateRes = await request(app)
+      .put(`/api/events/${eventId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ ticketPrice: 750 });
+    expect(updateRes.status).toBe(200);
+    expect(updateRes.body.event.ticketPrice).toBe(750);
+
+    const delRes = await request(app)
+      .delete(`/api/events/${eventId}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(delRes.status).toBe(200);
+  });
+
+  it('lists upcoming events and supports multi-criteria search without colliding with :id route', async () => {
+    const { adminToken, userToken } = await registerAndGetTokens();
+
+    await request(app)
+      .post('/api/events')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        eventCode: 'PAST-1',
+        name: 'Past Event',
+        venue: 'Old Hall',
+        category: 'theatre',
+        dateTime: '2026-12-01T18:00:00.000Z',
+        ticketPrice: 300,
+        seatsAvailable: 10,
+      });
+
+    await request(app)
+      .post('/api/events')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        eventCode: 'SPT-10',
+        name: 'Champions League Screening',
+        venue: 'Mumbai Arena',
+        category: 'sports',
+        dateTime: '2026-12-22T20:00:00.000Z',
+        ticketPrice: 1200,
+        seatsAvailable: 80,
+      });
+
+    const listRes = await request(app)
+      .get('/api/events')
+      .set('Authorization', `Bearer ${userToken}`);
+    expect(listRes.status).toBe(200);
+    expect(listRes.body.events).toHaveLength(1);
+    expect(listRes.body.events[0].eventCode).toBe('SPT-10');
+
+    const searchRes = await request(app)
+      .get('/api/events/search?category=sports&minPrice=1000&maxPrice=1500&venue=mumbai')
+      .set('Authorization', `Bearer ${userToken}`);
+    expect(searchRes.status).toBe(200);
+    expect(searchRes.body.events).toHaveLength(1);
+
+    const badQuery = await request(app)
+      .get('/api/events/search?minPrice=not-a-number')
+      .set('Authorization', `Bearer ${userToken}`);
+    expect(badQuery.status).toBe(400);
+  });
+
+  it('executes full booking, my-bookings listing, owner-only cancel, and double-cancel protection', async () => {
+    const { adminToken, userToken, otherToken } = await registerAndGetTokens();
+
+    const createRes = await request(app)
+      .post('/api/events')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        eventCode: 'THR-9',
+        name: 'Hamlet Live',
+        venue: 'Prithvi Theatre',
+        category: 'theatre',
+        dateTime: '2026-12-24T19:00:00.000Z',
+        ticketPrice: 600,
+        seatsAvailable: 5,
+      });
+    const eventId = createRes.body.event.id;
+
+    // Invalid fractional ticket count rejected with 400
+    const badTickets = await request(app)
+      .post(`/api/events/${eventId}/book`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ tickets: 1.5 });
+    expect(badTickets.status).toBe(400);
+
+    // Valid booking
+    const bookRes = await request(app)
+      .post(`/api/events/${eventId}/book`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ tickets: 3 });
+    expect(bookRes.status).toBe(201);
+    expect(bookRes.body.booking.totalPrice).toBe(1800);
+    expect(bookRes.body.booking.status).toBe('confirmed');
+    const bookingId = bookRes.body.booking.id;
+
+    // Overbooking rejected with 409
+    const overbook = await request(app)
+      .post(`/api/events/${eventId}/book`)
+      .set('Authorization', `Bearer ${otherToken}`)
+      .send({ tickets: 3 });
+    expect(overbook.status).toBe(409);
+
+    // My bookings
+    const myRes = await request(app)
+      .get('/api/bookings/me')
+      .set('Authorization', `Bearer ${userToken}`);
+    expect(myRes.status).toBe(200);
+    expect(myRes.body.bookings).toHaveLength(1);
+
+    // Other user cannot cancel
+    const forbiddenCancel = await request(app)
+      .post(`/api/bookings/${bookingId}/cancel`)
+      .set('Authorization', `Bearer ${otherToken}`);
+    expect(forbiddenCancel.status).toBe(403);
+
+    // Owner cancels
+    const cancelRes = await request(app)
+      .post(`/api/bookings/${bookingId}/cancel`)
+      .set('Authorization', `Bearer ${userToken}`);
+    expect(cancelRes.status).toBe(200);
+    expect(cancelRes.body.booking.status).toBe('cancelled');
+
+    // Cannot cancel twice
+    const secondCancel = await request(app)
+      .post(`/api/bookings/${bookingId}/cancel`)
+      .set('Authorization', `Bearer ${userToken}`);
+    expect(secondCancel.status).toBe(409);
+
+    // Seats restored to 5
+    const eventAfter = await request(app)
+      .get(`/api/events/${eventId}`)
+      .set('Authorization', `Bearer ${userToken}`);
+    expect(eventAfter.body.event.seatsAvailable).toBe(5);
+  });
+});
