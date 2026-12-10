@@ -295,5 +295,62 @@ describe('Cosmos DB Repositories', () => {
         repo.cancelBookingAndRestoreSeats(cancelled, updatedEvent)
       ).rejects.toThrow(ConflictError);
     });
+
+    it('queries bookings by id and userId cleanly', async () => {
+      const repo = new CosmosBookingRepository(eventsBookingsContainer as never);
+      eventsBookingsContainer.items.query
+        .mockReturnValueOnce({
+          fetchAll: vi.fn().mockResolvedValue({
+            resources: [{ ...booking, docType: 'BOOKING', _etag: 'b-etag' }],
+          }),
+        })
+        .mockReturnValueOnce({
+          fetchAll: vi.fn().mockResolvedValue({
+            resources: [{ ...booking, docType: 'BOOKING', _etag: 'b-etag' }],
+          }),
+        });
+
+      const found = await repo.findById('bkg-1');
+      expect(found?.id).toBe('bkg-1');
+      expect(found?.etag).toBe('b-etag');
+
+      const list = await repo.findByUserId('user-1');
+      expect(list).toHaveLength(1);
+    });
+
+    it('updates event with code change, deletes event, and releases code reservations', async () => {
+      const eventRepo = new CosmosEventRepository(
+        eventsBookingsContainer as never,
+        eventCodesContainer as never
+      );
+      const replaceMock = vi.fn().mockResolvedValue({
+        resource: { ...updatedEvent, eventCode: 'CON-999', docType: 'EVENT', _etag: 'etag-9' },
+      });
+      const deleteCodeMock = vi.fn().mockResolvedValue({});
+      const deleteEventMock = vi.fn().mockResolvedValue({});
+      const readEventMock = vi.fn().mockResolvedValue({
+        resource: { ...updatedEvent, eventCode: 'CON-999', docType: 'EVENT' },
+      });
+
+      eventCodesContainer.items.create.mockResolvedValue({ resource: { id: 'CON-999' } });
+      eventCodesContainer.item.mockReturnValue({ delete: deleteCodeMock });
+      eventsBookingsContainer.item.mockReturnValue({
+        replace: replaceMock,
+        read: readEventMock,
+        delete: deleteEventMock,
+      });
+
+      const updated = await eventRepo.update(
+        { ...updatedEvent, eventCode: 'CON-999' },
+        'CON-101'
+      );
+      expect(updated.eventCode).toBe('CON-999');
+      expect(eventCodesContainer.item).toHaveBeenCalledWith('CON-101', 'CON-101');
+      expect(deleteCodeMock).toHaveBeenCalledOnce();
+
+      await eventRepo.delete('evt-1');
+      expect(deleteEventMock).toHaveBeenCalledOnce();
+      expect(eventCodesContainer.item).toHaveBeenCalledWith('CON-999', 'CON-999');
+    });
   });
 });

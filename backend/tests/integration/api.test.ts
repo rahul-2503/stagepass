@@ -417,4 +417,26 @@ describe('REST API Integration (Express + Supertest)', () => {
       .set('Authorization', `Bearer ${userToken}`);
     expect(eventAfter.body.event.seatsAvailable).toBe(5);
   });
+
+  it('serves health check and returns clean JSON errors for unknown routes, bad JSON, and empty Bearer tokens', async () => {
+    const health = await request(app).get('/api/health');
+    expect(health.status).toBe(200);
+    expect(health.body).toEqual({ status: 'ok' });
+
+    const notFound = await request(app).get('/api/nonexistent');
+    expect(notFound.status).toBe(404);
+    expect(notFound.body.error.code).toBe('ROUTE_NOT_FOUND');
+
+    const emptyBearer = await request(app)
+      .get('/api/events')
+      .set('Authorization', 'Bearer   ');
+    expect(emptyBearer.status).toBe(401);
+
+    const malformedJson = await request(app)
+      .post('/api/auth/login')
+      .set('Content-Type', 'application/json')
+      .send('{"email": "broken');
+    expect(malformedJson.status).toBe(400);
+    expect(malformedJson.body.error.code).toBe('INVALID_JSON');
+  });
 });

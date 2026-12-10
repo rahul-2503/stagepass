@@ -152,4 +152,28 @@ describe('FirebaseAuthAdapter', () => {
     mockFirebaseAuth.verifyIdToken.mockRejectedValue(new Error('Token expired'));
     await expect(adapter.verifyToken('expired-token')).rejects.toThrow(UnauthorizedError);
   });
+
+  it('deletes Firebase user on rollback if assigning custom role claims fails during registration', async () => {
+    const adapter = new FirebaseAuthAdapter(
+      mockFirebaseAuth as never,
+      'web-api-key',
+      undefined,
+      mockFetch as never
+    );
+
+    mockFirebaseAuth.createUser.mockResolvedValue({ uid: 'fb-uid-rollback' });
+    mockFirebaseAuth.setCustomUserClaims.mockRejectedValue(new Error('Claims error'));
+    mockFirebaseAuth.deleteUser.mockResolvedValue(undefined);
+
+    await expect(
+      adapter.registerUser({
+        name: 'Rollback User',
+        email: 'rb@example.com',
+        password: 'password123',
+        role: 'user',
+      })
+    ).rejects.toThrow('Claims error');
+
+    expect(mockFirebaseAuth.deleteUser).toHaveBeenCalledWith('fb-uid-rollback');
+  });
 });

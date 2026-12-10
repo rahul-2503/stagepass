@@ -207,5 +207,21 @@ describe('AuthService', () => {
         authService.login({ email: 'a@b.com', password: '' })
       ).rejects.toThrow(ValidationError);
     });
+
+    it('hydrates and stores user profile on login if Firebase account exists without a Cosmos profile', async () => {
+      const result = await authService.login({
+        email: 'aarav@example.com',
+        password: 'password123',
+      });
+
+      expect(result.user).toEqual({
+        id: 'firebase-uid-1',
+        name: 'Aarav Sharma',
+        email: 'aarav@example.com',
+        role: 'user',
+        createdAt: fixedNow.toISOString(),
+      });
+      expect(userRepo.create).toHaveBeenCalledOnce();
+    });
   });
 });
