@@ -24,16 +24,14 @@ export class BookingService {
 
   async bookTickets(userId: string, eventId: string, tickets: number): Promise<Booking> {
     const validTickets = requireWholeNumber(tickets, 'Tickets', 1);
-
-    const event = await this.eventReader.findById(eventId);
-    if (!event) {
-      throw new NotFoundError(`Event with id '${eventId}' was not found`);
-    }
-
+    const event = await this.requireEvent(eventId);
     const now = this.clock.now();
-    if (new Date(event.dateTime).getTime() <= now.getTime()) {
-      throw new ValidationError('Cannot book tickets for a past or already started event');
-    }
+
+    this.assertEventInFuture(
+      event.dateTime,
+      now,
+      'Cannot book tickets for a past or already started event'
+    );
 
     if (validTickets > event.seatsAvailable) {
       throw new ConflictError(
@@ -42,23 +40,7 @@ export class BookingService {
     }
 
     const nowIso = now.toISOString();
-    const totalPrice = Math.round(event.ticketPrice * validTickets * 100) / 100;
-
-    const booking: Booking = {
-      id: randomUUID(),
-      userId,
-      eventId: event.id,
-      eventCode: event.eventCode,
-      eventName: event.name,
-      eventVenue: event.venue,
-      eventDateTime: event.dateTime,
-      tickets: validTickets,
-      unitPrice: event.ticketPrice,
-      totalPrice,
-      bookedAt: nowIso,
-      status: 'confirmed',
-    };
-
+    const booking = this.buildConfirmedBooking(userId, event, validTickets, nowIso);
     const updatedEvent: Event = {
       ...event,
       seatsAvailable: event.seatsAvailable - validTickets,
@@ -77,24 +59,21 @@ export class BookingService {
     if (!booking) {
       throw new NotFoundError(`Booking with id '${bookingId}' was not found`);
     }
-
     if (booking.userId !== userId) {
       throw new ForbiddenError('Only the user who made this booking can cancel it');
     }
-
     if (booking.status === 'cancelled') {
       throw new ConflictError('Booking has already been cancelled');
     }
 
-    const event = await this.eventReader.findById(booking.eventId);
-    if (!event) {
-      throw new NotFoundError(`Event with id '${booking.eventId}' no longer exists`);
-    }
-
+    const event = await this.requireEvent(booking.eventId);
     const now = this.clock.now();
-    if (new Date(event.dateTime).getTime() <= now.getTime()) {
-      throw new ValidationError('Cannot cancel a booking after the event has started');
-    }
+
+    this.assertEventInFuture(
+      event.dateTime,
+      now,
+      'Cannot cancel a booking after the event has started'
+    );
 
     const nowIso = now.toISOString();
     const cancelledBooking: Booking = {
@@ -102,7 +81,6 @@ export class BookingService {
       status: 'cancelled',
       cancelledAt: nowIso,
     };
-
     const updatedEvent: Event = {
       ...event,
       seatsAvailable: event.seatsAvailable + booking.tickets,
@@ -110,5 +88,41 @@ export class BookingService {
     };
 
     return this.bookingRepo.cancelBookingAndRestoreSeats(cancelledBooking, updatedEvent);
+  }
+
+  private async requireEvent(eventId: string): Promise<Event> {
+    const event = await this.eventReader.findById(eventId);
+    if (!event) {
+      throw new NotFoundError(`Event with id '${eventId}' was not found`);
+    }
+    return event;
+  }
+
+  private assertEventInFuture(eventDateTime: string, now: Date, message: string): void {
+    if (new Date(eventDateTime).getTime() <= now.getTime()) {
+      throw new ValidationError(message);
+    }
+  }
+
+  private buildConfirmedBooking(
+    userId: string,
+    event: Event,
+    tickets: number,
+    bookedAt: string
+  ): Booking {
+    return {
+      id: randomUUID(),
+      userId,
+      eventId: event.id,
+      eventCode: event.eventCode,
+      eventName: event.name,
+      eventVenue: event.venue,
+      eventDateTime: event.dateTime,
+      tickets,
+      unitPrice: event.ticketPrice,
+      totalPrice: Math.round(event.ticketPrice * tickets * 100) / 100,
+      bookedAt,
+      status: 'confirmed',
+    };
   }
 }
