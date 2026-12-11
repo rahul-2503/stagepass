@@ -338,6 +338,13 @@ describe('REST API Integration (Express + Supertest)', () => {
     expect(searchRes.status).toBe(200);
     expect(searchRes.body.events).toHaveLength(1);
 
+    const sameDayRes = await request(app)
+      .get('/api/events/search?startDate=2026-12-22&endDate=2026-12-22')
+      .set('Authorization', `Bearer ${userToken}`);
+    expect(sameDayRes.status).toBe(200);
+    expect(sameDayRes.body.events).toHaveLength(1);
+    expect(sameDayRes.body.events[0].eventCode).toBe('SPT-10');
+
     const badQuery = await request(app)
       .get('/api/events/search?minPrice=not-a-number')
       .set('Authorization', `Bearer ${userToken}`);

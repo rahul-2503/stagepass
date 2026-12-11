@@ -233,6 +233,16 @@ describe('EventService', () => {
       expect(results[0].id).toBe('up-1');
     });
 
+    it('treats date-only endDate as inclusive end-of-day (23:59:59.999Z)', async () => {
+      const results = await eventService.searchEvents({
+        startDate: '2026-12-15',
+        endDate: '2026-12-15',
+      });
+
+      expect(results).toHaveLength(1);
+      expect(results[0].id).toBe('up-1');
+    });
+
     it('rejects inverted price or date ranges with ValidationError', async () => {
       await expect(
         eventService.searchEvents({ minPrice: 500, maxPrice: 100 })
