@@ -72,7 +72,7 @@ export class EventService {
     }
 
     const start = criteria.startDate ? parseIsoDate(criteria.startDate, 'startDate') : undefined;
-    const end = criteria.endDate ? parseIsoDate(criteria.endDate, 'endDate') : undefined;
+    const end = criteria.endDate ? parseIsoDate(criteria.endDate, 'endDate', true) : undefined;
     if (start && end && start.ms > end.ms) {
       throw new ValidationError('Start date cannot be after end date');
     }

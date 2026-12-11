@@ -1,6 +1,7 @@
 import { ValidationError } from '../domain/errors/DomainError';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
  * Normalizes and validates an email address.
@@ -50,10 +51,18 @@ export function requireNonNegativePrice(value: number, fieldName: string): numbe
 
 /**
  * Parses a date string and returns its canonical ISO 8601 timestamp and epoch milliseconds.
+ * When endOfDay is true, date-only YYYY-MM-DD inputs resolve to 23:59:59.999Z for inclusive range filtering.
  */
-export function parseIsoDate(raw: string, fieldName: string): { iso: string; ms: number } {
-  const ms = Date.parse(raw);
-  if (!raw || Number.isNaN(ms)) {
+export function parseIsoDate(
+  raw: string,
+  fieldName: string,
+  endOfDay = false
+): { iso: string; ms: number } {
+  const trimmed = raw.trim();
+  const normalized =
+    endOfDay && DATE_ONLY_PATTERN.test(trimmed) ? `${trimmed}T23:59:59.999Z` : trimmed;
+  const ms = Date.parse(normalized);
+  if (!trimmed || Number.isNaN(ms)) {
     throw new ValidationError(`Invalid date format for ${fieldName}`);
   }
   return { iso: new Date(ms).toISOString(), ms };
