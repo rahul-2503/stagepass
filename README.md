@@ -6,7 +6,7 @@ If you have ever tried buying tickets for a big concert or an India match the se
 
 It usually goes like this: two friends are staring at the same screen, it says **1 ticket left**, both of them hit Confirm at almost the exact same moment, the spinner hangs for four seconds, someone's Wi-Fi blips halfway through UPI approval — and either two people walk away thinking they got the last seat, one person gets charged with no ticket, or nobody cancels cleanly without leaving the inventory stuck.
 
-When I started this project (**StagePass**, for the Incubyte TDD assessment), it would have been easy to stick four dummy arrays in SQLite, put a "Book" button on a generic card, and call it a day. Instead, I wanted the app to behave like an actual live box office where two open browsers can race for the exact same seat over real cloud storage and come out with the right answer every single time — and look like something a real person would enjoy booking on rather than another neon AI template.
+When I started **StagePass**, it would have been easy to stick four dummy arrays in SQLite, put a "Book" button on a generic card, and call it a day. Instead, I wanted the app to behave like an actual live box office where two open browsers can race for the exact same seat over real cloud storage and come out with the right answer every single time — and look like something a real person would enjoy booking on rather than another neon AI template.
 
 ---
 
@@ -88,8 +88,8 @@ Fill in `COSMOS_ENDPOINT`, `COSMOS_KEY`, `COSMOS_DATABASE=stagepass_db`, `FIREBA
 ### 2. Start the Local Firebase Auth Emulator (Optional for Local Dev)
 
 ```powershell
-$env:FIREBASE_EMULATORS_PATH="D:\incubyte project\.devcache\firebase-emulators"
-$env:XDG_CONFIG_HOME="D:\incubyte project\.devcache\xdg-config"
+$env:FIREBASE_EMULATORS_PATH="$PWD\.devcache\firebase-emulators"
+$env:XDG_CONFIG_HOME="$PWD\.devcache\xdg-config"
 
 .\.devcache\tools\node_modules\.bin\firebase.cmd emulators:start --only auth --project stagepass-local --import ".\.devcache\firebase-auth-data" --export-on-exit ".\.devcache\firebase-auth-data"
 ```
