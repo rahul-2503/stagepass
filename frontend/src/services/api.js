@@ -86,6 +86,9 @@ export const api = {
       token,
     });
   },
+  syncLiveEvents(token) {
+    return requestJson('/events/sync-live', { method: 'POST', token });
+  },
   createEvent(token, payload) {
     return requestJson('/events', { method: 'POST', token, body: payload });
   },
@@ -105,6 +108,33 @@ export const api = {
       token,
       headers: requestKey ? { 'Idempotency-Key': requestKey } : {},
       body: { seats, ...(requestKey ? { requestKey } : {}) },
+    });
+  },
+  createHold(token, eventId, { tickets, expectedPrice, expectedScheduleRevision }) {
+    return requestJson(`/events/${encodeURIComponent(eventId)}/holds`, {
+      method: 'POST',
+      token,
+      body: {
+        tickets,
+        ...(expectedPrice !== undefined ? { expectedPrice } : {}),
+        ...(expectedScheduleRevision !== undefined ? { expectedScheduleRevision } : {}),
+      },
+    });
+  },
+  getHold(token, holdId) {
+    return requestJson(`/holds/${encodeURIComponent(holdId)}`, { token });
+  },
+  releaseHold(token, holdId) {
+    return requestJson(`/holds/${encodeURIComponent(holdId)}/release`, {
+      method: 'POST',
+      token,
+    });
+  },
+  completeGatewayPayment(token, payload) {
+    return requestJson('/payments/gateway/complete', {
+      method: 'POST',
+      token,
+      body: payload,
     });
   },
   bookTickets(token, eventId, { tickets, requestKey, expectedPrice, expectedScheduleRevision }) {

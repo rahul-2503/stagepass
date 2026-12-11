@@ -1,19 +1,19 @@
-import { randomUUID } from 'node:crypto';
 import { Booking, BookingIntent } from '../domain/entities/Booking';
 import { Event } from '../domain/entities/Event';
 import { InventoryChangeEvent } from '../domain/entities/InventoryChangeEvent';
-import {
-  ConflictError,
-  ForbiddenError,
-  NotFoundError,
-  ValidationError,
-} from '../domain/errors/DomainError';
+import { ConflictError, ForbiddenError, NotFoundError } from '../domain/errors/DomainError';
 import { IBookingRepository } from '../domain/ports/IBookingRepository';
 import { IClock } from '../domain/ports/IClock';
 import { IEventReader } from '../domain/ports/IEventRepository';
+import {
+  assertEventInFuture,
+  assertQuoteMatches,
+  assertSufficientSeats,
+  buildConfirmedBooking,
+} from './bookingGuards';
 import { retryOnConcurrency } from './concurrency';
 import { buildInventoryChangeEvent } from './inventoryEvents';
-import { DEFAULT_VENUE_TIME_ZONE, requireWholeNumber } from './validation';
+import { requireWholeNumber } from './validation';
 
 export interface BookTicketsOptions {
   requestKey?: string;
@@ -29,7 +29,8 @@ export class BookingService {
     private readonly bookingRepo: IBookingRepository,
     private readonly eventReader: IEventReader,
     private readonly clock: IClock,
-    private readonly onInventoryChange?: (change: InventoryChangeEvent) => void
+    private readonly onInventoryChange?: (change: InventoryChangeEvent) => void,
+    private readonly reclaimExpiredHolds?: (eventId: string) => Promise<void>
   ) {}
 
   async bookTickets(
@@ -49,6 +50,10 @@ export class BookingService {
       }
     }
 
+    if (this.reclaimExpiredHolds) {
+      await this.reclaimExpiredHolds(eventId).catch(() => undefined);
+    }
+
     return retryOnConcurrency(async () => {
       if (requestKey && this.bookingRepo.findByRequestKey) {
         const existingIntent = await this.bookingRepo.findByRequestKey(userId, requestKey);
@@ -61,17 +66,19 @@ export class BookingService {
       const event = await this.requireActiveEvent(eventId);
       const now = this.clock.now();
 
-      this.assertEventInFuture(
+      assertEventInFuture(
         event,
         now,
         'Cannot book tickets for a past or already started event'
       );
 
-      this.assertQuoteMatches(event, options);
-      this.assertSufficientSeats(event, validTickets);
+      assertQuoteMatches(event, options);
+      assertSufficientSeats(event, validTickets);
 
       const nowIso = now.toISOString();
-      const booking = this.buildConfirmedBooking(userId, event, validTickets, nowIso, requestKey);
+      const booking = buildConfirmedBooking(userId, event, validTickets, nowIso, {
+        requestKey,
+      });
       const updatedEvent: Event = {
         ...event,
         seatsAvailable: event.seatsAvailable - validTickets,
@@ -130,7 +137,7 @@ export class BookingService {
       const event = await this.requireEventForCancellation(booking.eventId);
       const now = this.clock.now();
 
-      this.assertEventInFuture(
+      assertEventInFuture(
         event,
         now,
         'Cannot cancel a booking after the event has started'
@@ -178,83 +185,6 @@ export class BookingService {
     return event;
   }
 
-  private assertEventInFuture(event: Event, now: Date, message: string): void {
-    if (new Date(event.dateTime).getTime() <= now.getTime()) {
-      throw new ValidationError(message, {
-        reason: 'EVENT_STARTED',
-        eventId: event.id,
-        dateTime: event.dateTime,
-      });
-    }
-  }
-
-  private assertQuoteMatches(event: Event, options?: BookTicketsOptions): void {
-    if (options?.expectedPrice !== undefined && event.ticketPrice !== options.expectedPrice) {
-      throw new ConflictError(
-        `Ticket price changed from ₹${options.expectedPrice} to ₹${event.ticketPrice}. Please confirm the updated total.`,
-        {
-          reason: 'PRICE_CHANGED',
-          eventId: event.id,
-          expectedPrice: options.expectedPrice,
-          currentPrice: event.ticketPrice,
-          seatsAvailable: event.seatsAvailable,
-          currentVersion: event.version ?? 1,
-          scheduleRevision: event.scheduleRevision ?? 1,
-        }
-      );
-    }
-
-    const currentRevision = event.scheduleRevision ?? 1;
-    if (
-      options?.expectedScheduleRevision !== undefined &&
-      currentRevision !== options.expectedScheduleRevision
-    ) {
-      throw new ConflictError(
-        'Event schedule or details were updated. Please review the current show details before confirming.',
-        {
-          reason: 'SCHEDULE_CHANGED',
-          eventId: event.id,
-          dateTime: event.dateTime,
-          venue: event.venue,
-          venueTimeZone: event.venueTimeZone ?? DEFAULT_VENUE_TIME_ZONE,
-          ticketPrice: event.ticketPrice,
-          seatsAvailable: event.seatsAvailable,
-          currentVersion: event.version ?? 1,
-          scheduleRevision: currentRevision,
-        }
-      );
-    }
-  }
-
-  private assertSufficientSeats(event: Event, requestedTickets: number): void {
-    if (event.seatsAvailable === 0) {
-      throw new ConflictError('This event has sold out.', {
-        reason: 'SOLD_OUT',
-        eventId: event.id,
-        seatsAvailable: 0,
-        currentVersion: event.version ?? 1,
-        ticketPrice: event.ticketPrice,
-        scheduleRevision: event.scheduleRevision ?? 1,
-      });
-    }
-
-    if (requestedTickets > event.seatsAvailable) {
-      const message =
-        event.seatsAvailable === 1
-          ? 'Only 1 ticket is left'
-          : `Only ${event.seatsAvailable} tickets are available`;
-      throw new ConflictError(message, {
-        reason: 'INSUFFICIENT_SEATS',
-        eventId: event.id,
-        seatsAvailable: event.seatsAvailable,
-        requestedTickets,
-        currentVersion: event.version ?? 1,
-        ticketPrice: event.ticketPrice,
-        scheduleRevision: event.scheduleRevision ?? 1,
-      });
-    }
-  }
-
   private assertMatchingIntent(
     intent: BookingIntent,
     eventId: string,
@@ -272,30 +202,5 @@ export class BookingService {
         { reason: 'IDEMPOTENCY_MISMATCH', requestKey: intent.requestKey }
       );
     }
-  }
-
-  private buildConfirmedBooking(
-    userId: string,
-    event: Event,
-    tickets: number,
-    bookedAt: string,
-    requestKey?: string
-  ): Booking {
-    return {
-      id: randomUUID(),
-      userId,
-      eventId: event.id,
-      eventCode: event.eventCode,
-      eventName: event.name,
-      eventVenue: event.venue,
-      eventDateTime: event.dateTime,
-      venueTimeZone: event.venueTimeZone ?? DEFAULT_VENUE_TIME_ZONE,
-      tickets,
-      unitPrice: event.ticketPrice,
-      totalPrice: Math.round(event.ticketPrice * tickets * 100) / 100,
-      bookedAt,
-      status: 'confirmed',
-      ...(requestKey ? { requestKey } : {}),
-    };
   }
 }

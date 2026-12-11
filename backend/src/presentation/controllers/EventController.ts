@@ -3,6 +3,7 @@ import { EventService } from '../../application/EventService';
 import { InventoryChangeEvent } from '../../domain/entities/InventoryChangeEvent';
 import { ValidationError } from '../../domain/errors/DomainError';
 import { IInventoryOutbox } from '../../domain/ports/IInventoryOutbox';
+import { RealEventFeedImporter } from '../../infrastructure/feeds/RealEventFeedImporter';
 import { LiveAvailabilityHub } from '../../infrastructure/live/LiveAvailabilityHub';
 import { AuthenticatedRequest } from '../types/AuthenticatedRequest';
 import {
@@ -36,8 +37,16 @@ export class EventController {
   constructor(
     private readonly eventService: EventService,
     private readonly inventoryOutbox?: IInventoryOutbox,
-    private readonly liveHub?: LiveAvailabilityHub
+    private readonly liveHub?: LiveAvailabilityHub,
+    private readonly feedImporter?: RealEventFeedImporter
   ) {}
+
+  syncLiveEvents = async (_req: Request, res: Response): Promise<void> => {
+    const importer = this.feedImporter ?? new RealEventFeedImporter();
+    const summary = await importer.syncIntoCatalog(this.eventService);
+    const events = await this.eventService.getUpcomingEvents();
+    res.status(200).json({ ...summary, events });
+  };
 
   createEvent = async (req: Request, res: Response): Promise<void> => {
     const input = createEventSchema.parse(req.body);

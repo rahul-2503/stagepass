@@ -24,7 +24,12 @@ vi.mock('../../src/services/api', async (importOriginal) => {
       createEvent: vi.fn(),
       updateEvent: vi.fn(),
       deleteEvent: vi.fn(),
+      syncLiveEvents: vi.fn(),
       addSeats: vi.fn(),
+      createHold: vi.fn(),
+      getHold: vi.fn(),
+      releaseHold: vi.fn(),
+      completeGatewayPayment: vi.fn(),
       bookTickets: vi.fn(),
       getMyBookings: vi.fn(),
       cancelBooking: vi.fn(),
@@ -351,5 +356,99 @@ describe('StagePass Frontend Components & Flows', () => {
 
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
     expect(screen.getByLabelText(/number of tickets/i)).toHaveValue(2);
+  });
+
+  it('creates an escrow hold, redirects to StagePass Pay Card/UPI gateway, and confirms admission upon settlement', async () => {
+    const user = userEvent.setup();
+    window.history.pushState({}, '', '/');
+    localStorage.setItem(
+      'stagepass_auth',
+      JSON.stringify({
+        token: 'buyer-tok',
+        user: { id: 'u1', name: 'Rahul', email: 'rahul@stagepass.dev', role: 'user' },
+      })
+    );
+    vi.mocked(api.getUpcomingEvents).mockResolvedValue({ events: [futureEvent] });
+    vi.mocked(api.createHold).mockResolvedValueOnce({
+      hold: {
+        id: 'hold-777',
+        eventId: 'evt-1',
+        eventCode: 'CON-101',
+        eventName: 'Indie Night Live',
+        eventVenue: 'Mumbai Arena',
+        eventDateTime: '2028-12-25T18:00:00.000Z',
+        venueTimeZone: 'Asia/Kolkata',
+        userId: 'u1',
+        tickets: 2,
+        unitPrice: 500,
+        totalAmount: 1000,
+        currency: 'INR',
+        status: 'active',
+        expiresAt: new Date(Date.now() + 300_000).toISOString(),
+      },
+      redirectPath: '/pay/hold-777',
+    });
+    vi.mocked(api.getHold).mockResolvedValueOnce({
+      hold: {
+        id: 'hold-777',
+        eventId: 'evt-1',
+        eventCode: 'CON-101',
+        eventName: 'Indie Night Live',
+        eventVenue: 'Mumbai Arena',
+        eventDateTime: '2028-12-25T18:00:00.000Z',
+        venueTimeZone: 'Asia/Kolkata',
+        userId: 'u1',
+        tickets: 2,
+        unitPrice: 500,
+        totalAmount: 1000,
+        currency: 'INR',
+        status: 'active',
+        expiresAt: new Date(Date.now() + 300_000).toISOString(),
+      },
+    });
+    vi.mocked(api.completeGatewayPayment).mockResolvedValueOnce({
+      settlement: {
+        id: 'gw_1',
+        status: 'confirmed',
+        booking: {
+          id: 'bkg-gw-88',
+          eventId: 'evt-1',
+          eventCode: 'CON-101',
+          eventName: 'Indie Night Live',
+          eventVenue: 'Mumbai Arena',
+          eventDateTime: '2028-12-25T18:00:00.000Z',
+          venueTimeZone: 'Asia/Kolkata',
+          tickets: 2,
+          unitPrice: 500,
+          totalPrice: 1000,
+          status: 'confirmed',
+          paymentMethod: 'upi',
+          paymentRef: 'rahul@okicici',
+        },
+      },
+    });
+
+    render(<App />);
+
+    const card = await screen.findByTestId('event-card-evt-1');
+    await user.click(within(card).getByRole('button', { name: /book tickets/i }));
+
+    await user.click(screen.getByRole('button', { name: /proceed to pay/i }));
+
+    // Redirected to /pay/hold-777 hosted gateway with Card & UPI tabs
+    expect(await screen.findByText(/StagePass Pay · Mock Payment Gateway Redirect/i)).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/pay/hold-777');
+
+    // Toggle to Card tab to verify interactive Visa form, then back to UPI
+    await user.click(screen.getByRole('button', { name: /credit \/ debit card/i }));
+    expect(screen.getByLabelText(/card number/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /upi \/ qr code/i }));
+    expect(screen.getByLabelText(/enter upi id \/ vpa/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /pay ₹1,000 via upi/i }));
+
+    expect(await screen.findByText(/booking confirmed/i)).toBeInTheDocument();
+    expect(screen.getByText(/settled via upi/i)).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/');
   });
 });

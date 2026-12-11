@@ -1,8 +1,10 @@
 import { createHash } from 'node:crypto';
-import type { JSONObject } from '@azure/cosmos';
+import type { Container, JSONObject, OperationInput, OperationResponse } from '@azure/cosmos';
 import { Booking, BookingIntent } from '../../domain/entities/Booking';
 import { Event } from '../../domain/entities/Event';
 import { InventoryChangeEvent } from '../../domain/entities/InventoryChangeEvent';
+import { GatewaySettlement, TicketHold } from '../../domain/entities/TicketHold';
+import { ConcurrencyRetryError } from '../../domain/errors/DomainError';
 
 export function getCosmosStatusCode(error: unknown): number | undefined {
   if (!error || typeof error !== 'object') return undefined;
@@ -10,6 +12,41 @@ export function getCosmosStatusCode(error: unknown): number | undefined {
   if (typeof err.code === 'number') return err.code;
   if (typeof err.statusCode === 'number') return err.statusCode;
   return undefined;
+}
+
+export async function executeTransactionalBatch(
+  container: Container,
+  operations: OperationInput[],
+  partitionKey: string,
+  conflictMessage: string
+): Promise<OperationResponse[]> {
+  try {
+    const response = await container.items.batch(operations, partitionKey);
+    const responseCode = response.code ?? 200;
+    const results = response.result ?? [];
+    const hasRetryableCollision =
+      responseCode === 412 ||
+      responseCode === 409 ||
+      results.some((op) => op.statusCode === 412 || op.statusCode === 409);
+
+    if (hasRetryableCollision) {
+      throw new ConcurrencyRetryError(conflictMessage);
+    }
+
+    const failedOp = results.find((op) => op.statusCode >= 400);
+    if (responseCode >= 400 || failedOp) {
+      const status = failedOp?.statusCode ?? responseCode;
+      throw new Error(`Cosmos transactional batch failed with status ${status}`);
+    }
+
+    return results;
+  } catch (error) {
+    const status = getCosmosStatusCode(error);
+    if (status === 412 || status === 409) {
+      throw new ConcurrencyRetryError(conflictMessage);
+    }
+    throw error;
+  }
 }
 
 function hashKey(raw: string): string {
@@ -48,6 +85,9 @@ export function toCosmosEvent(event: Event): JSONObject {
     createdAt: event.createdAt,
     updatedAt: event.updatedAt,
   };
+  if (event.sourceUrl) {
+    doc.sourceUrl = event.sourceUrl;
+  }
   if (event.archivedAt) {
     doc.archivedAt = event.archivedAt;
   }
@@ -68,6 +108,7 @@ export function fromCosmosEvent(
     dateTime: String(doc.dateTime),
     ticketPrice: Number(doc.ticketPrice),
     seatsAvailable: Number(doc.seatsAvailable),
+    ...(typeof doc.sourceUrl === 'string' ? { sourceUrl: doc.sourceUrl } : {}),
     version: typeof doc.version === 'number' ? doc.version : 1,
     metadataVersion: typeof doc.metadataVersion === 'number' ? doc.metadataVersion : 1,
     scheduleRevision: typeof doc.scheduleRevision === 'number' ? doc.scheduleRevision : 1,
@@ -102,6 +143,15 @@ export function toCosmosBooking(booking: Booking): JSONObject {
   if (booking.requestKey) {
     doc.requestKey = booking.requestKey;
   }
+  if (booking.holdId) {
+    doc.holdId = booking.holdId;
+  }
+  if (booking.paymentMethod) {
+    doc.paymentMethod = booking.paymentMethod;
+  }
+  if (booking.paymentRef) {
+    doc.paymentRef = booking.paymentRef;
+  }
   return doc;
 }
 
@@ -125,6 +175,9 @@ export function fromCosmosBooking(
     status: doc.status === 'cancelled' ? 'cancelled' : 'confirmed',
     ...(typeof doc.cancelledAt === 'string' ? { cancelledAt: doc.cancelledAt } : {}),
     ...(typeof doc.requestKey === 'string' ? { requestKey: doc.requestKey } : {}),
+    ...(typeof doc.holdId === 'string' ? { holdId: doc.holdId } : {}),
+    ...(typeof doc.paymentMethod === 'string' ? { paymentMethod: doc.paymentMethod } : {}),
+    ...(typeof doc.paymentRef === 'string' ? { paymentRef: doc.paymentRef } : {}),
     etag: explicitEtag ?? (typeof doc._etag === 'string' ? doc._etag : undefined),
   };
 }
@@ -162,6 +215,121 @@ export function fromCosmosBookingIntent(doc: Record<string, unknown>): BookingIn
       : {}),
     booking: fromCosmosBooking((doc.booking ?? {}) as Record<string, unknown>),
     createdAt: String(doc.createdAt),
+  };
+}
+
+export function toCosmosHold(hold: TicketHold): JSONObject {
+  const doc: JSONObject = {
+    id: hold.id,
+    docType: 'HOLD',
+    eventId: hold.eventId,
+    eventCode: hold.eventCode,
+    eventName: hold.eventName,
+    eventVenue: hold.eventVenue,
+    eventDateTime: hold.eventDateTime,
+    venueTimeZone: hold.venueTimeZone ?? 'Asia/Kolkata',
+    userId: hold.userId,
+    tickets: hold.tickets,
+    unitPrice: hold.unitPrice,
+    totalAmount: hold.totalAmount,
+    currency: hold.currency,
+    status: hold.status,
+    expiresAt: hold.expiresAt,
+    createdAt: hold.createdAt,
+    updatedAt: hold.updatedAt,
+  };
+  if (hold.expectedPrice !== undefined) doc.expectedPrice = hold.expectedPrice;
+  if (hold.expectedScheduleRevision !== undefined) {
+    doc.expectedScheduleRevision = hold.expectedScheduleRevision;
+  }
+  if (hold.bookingId) doc.bookingId = hold.bookingId;
+  if (hold.gatewayMethod) doc.gatewayMethod = hold.gatewayMethod;
+  if (hold.gatewayRef) doc.gatewayRef = hold.gatewayRef;
+  if (hold.gatewayEventId) doc.gatewayEventId = hold.gatewayEventId;
+  return doc;
+}
+
+export function fromCosmosHold(doc: Record<string, unknown>, explicitEtag?: string): TicketHold {
+  const rawStatus = String(doc.status ?? 'active');
+  const status: TicketHold['status'] =
+    rawStatus === 'confirmed' ||
+    rawStatus === 'released' ||
+    rawStatus === 'expired' ||
+    rawStatus === 'refund_pending'
+      ? rawStatus
+      : 'active';
+
+  return {
+    id: String(doc.id),
+    eventId: String(doc.eventId),
+    eventCode: String(doc.eventCode),
+    eventName: String(doc.eventName),
+    eventVenue: String(doc.eventVenue),
+    eventDateTime: String(doc.eventDateTime),
+    ...(typeof doc.venueTimeZone === 'string' ? { venueTimeZone: doc.venueTimeZone } : {}),
+    userId: String(doc.userId),
+    tickets: Number(doc.tickets),
+    unitPrice: Number(doc.unitPrice),
+    totalAmount: Number(doc.totalAmount),
+    currency: typeof doc.currency === 'string' ? doc.currency : 'INR',
+    ...(typeof doc.expectedPrice === 'number' ? { expectedPrice: doc.expectedPrice } : {}),
+    ...(typeof doc.expectedScheduleRevision === 'number'
+      ? { expectedScheduleRevision: doc.expectedScheduleRevision }
+      : {}),
+    status,
+    expiresAt: String(doc.expiresAt),
+    createdAt: String(doc.createdAt),
+    updatedAt: String(doc.updatedAt),
+    ...(typeof doc.bookingId === 'string' ? { bookingId: doc.bookingId } : {}),
+    ...(typeof doc.gatewayMethod === 'string' ? { gatewayMethod: doc.gatewayMethod } : {}),
+    ...(typeof doc.gatewayRef === 'string' ? { gatewayRef: doc.gatewayRef } : {}),
+    ...(typeof doc.gatewayEventId === 'string' ? { gatewayEventId: doc.gatewayEventId } : {}),
+    etag: explicitEtag ?? (typeof doc._etag === 'string' ? doc._etag : undefined),
+  };
+}
+
+export function toCosmosGatewaySettlement(settlement: GatewaySettlement): JSONObject {
+  const doc: JSONObject = {
+    id: settlement.id,
+    docType: 'GATEWAY_EVENT',
+    gatewayEventId: settlement.gatewayEventId,
+    holdId: settlement.holdId,
+    eventId: settlement.eventId,
+    userId: settlement.userId,
+    method: settlement.method,
+    instrumentLabel: settlement.instrumentLabel,
+    outcome: settlement.outcome,
+    status: settlement.status,
+    message: settlement.message,
+    settledAt: settlement.settledAt,
+  };
+  if (settlement.booking) doc.booking = toCosmosBooking(settlement.booking);
+  if (settlement.refundReference) doc.refundReference = settlement.refundReference;
+  return doc;
+}
+
+export function fromCosmosGatewaySettlement(doc: Record<string, unknown>): GatewaySettlement {
+  const rawMethod = String(doc.method);
+  const method: GatewaySettlement['method'] =
+    rawMethod === 'upi' || rawMethod === 'netbanking' ? rawMethod : 'card';
+  const rawStatus = String(doc.status);
+  const status: GatewaySettlement['status'] =
+    rawStatus === 'confirmed' || rawStatus === 'refund_pending' ? rawStatus : 'failed';
+
+  return {
+    id: String(doc.id),
+    gatewayEventId: String(doc.gatewayEventId),
+    holdId: String(doc.holdId),
+    eventId: String(doc.eventId),
+    userId: String(doc.userId),
+    method,
+    instrumentLabel: String(doc.instrumentLabel),
+    outcome: doc.outcome === 'failed' ? 'failed' : 'captured',
+    status,
+    ...(doc.booking ? { booking: fromCosmosBooking(doc.booking as Record<string, unknown>) } : {}),
+    ...(typeof doc.refundReference === 'string' ? { refundReference: doc.refundReference } : {}),
+    message: String(doc.message),
+    settledAt: String(doc.settledAt),
   };
 }
 

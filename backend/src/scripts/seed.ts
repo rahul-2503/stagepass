@@ -1,10 +1,18 @@
 import { loadConfig } from '../config/env';
 import { buildContainer } from '../container';
 import { ConflictError } from '../domain/errors/DomainError';
+import { RealEventFeedImporter } from '../infrastructure/feeds/RealEventFeedImporter';
+
+const LEGACY_PLACEHOLDER_CODES = new Set([
+  'CON-2027-01',
+  'CNF-2027-02',
+  'SPT-2027-03',
+  'THR-2027-04',
+]);
 
 async function seed(): Promise<void> {
   const config = loadConfig();
-  const { authService, eventService } = await buildContainer(config);
+  const { authService, eventService, outboxDispatcher } = await buildContainer(config);
 
   const adminEmail = process.env.SEED_ADMIN_EMAIL ?? 'admin@stagepass.dev';
   const adminPassword = process.env.SEED_ADMIN_PASSWORD ?? 'Admin@1234';
@@ -43,63 +51,24 @@ async function seed(): Promise<void> {
     }
   }
 
-  const futureDate = (daysAhead: number, hourUtc: number): string => {
-    const date = new Date(Date.now() + daysAhead * 24 * 60 * 60 * 1000);
-    date.setUTCHours(hourUtc, 30, 0, 0);
-    return date.toISOString();
-  };
-
-  const sampleEvents = [
-    {
-      eventCode: 'CON-2027-01',
-      name: 'Arijit Singh: One Night Only',
-      venue: 'DY Patil Stadium, Navi Mumbai',
-      category: 'concert',
-      dateTime: futureDate(14, 13),
-      ticketPrice: 2499,
-      seatsAvailable: 150,
-    },
-    {
-      eventCode: 'CNF-2027-02',
-      name: 'India Cloud & AI Summit',
-      venue: 'BIEC Convention Centre, Bengaluru',
-      category: 'conference',
-      dateTime: futureDate(21, 4),
-      ticketPrice: 1499,
-      seatsAvailable: 200,
-    },
-    {
-      eventCode: 'SPT-2027-03',
-      name: 'Mumbai vs Bengaluru T20 Clash',
-      venue: 'Wankhede Stadium, Mumbai',
-      category: 'sports',
-      dateTime: futureDate(10, 14),
-      ticketPrice: 1999,
-      seatsAvailable: 12,
-    },
-    {
-      eventCode: 'THR-2027-04',
-      name: 'The Midnight Stage: A Modern Drama',
-      venue: 'Prithvi Theatre, Juhu',
-      category: 'theatre',
-      dateTime: futureDate(7, 13),
-      ticketPrice: 650,
-      seatsAvailable: 45,
-    },
-  ];
-
-  for (const eventInput of sampleEvents) {
-    try {
-      await eventService.createEvent(eventInput);
-      console.log(`Seeded event: ${eventInput.eventCode} — ${eventInput.name}`);
-    } catch (error) {
-      if (error instanceof ConflictError) {
-        console.log(`Event already exists: ${eventInput.eventCode}`);
-      } else {
-        throw error;
-      }
+  // Retire legacy fictional starter codes cleanly (archives if historical bookings exist).
+  const activeEvents = await eventService.getUpcomingEvents();
+  for (const evt of activeEvents) {
+    if (LEGACY_PLACEHOLDER_CODES.has(evt.eventCode)) {
+      await eventService.deleteEvent(evt.id);
+      console.log(`Retired sample placeholder show: ${evt.eventCode} — ${evt.name}`);
     }
   }
+
+  // Import real upcoming conferences (confs.tech), live sports (ESPN), and verified seasonal concerts/theatre.
+  const importer = new RealEventFeedImporter();
+  const summary = await importer.syncIntoCatalog(eventService);
+  console.log(
+    `Synced real upcoming events -> added: ${summary.added}, existing skipped: ${summary.skipped}, sources: ${summary.sources.join(', ')}`
+  );
+
+  outboxDispatcher.stopPolling();
+  process.exit(0);
 }
 
 seed().catch((error) => {

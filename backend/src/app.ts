@@ -3,17 +3,21 @@ import express, { Express } from 'express';
 import { AuthService } from './application/AuthService';
 import { BookingService } from './application/BookingService';
 import { EventService } from './application/EventService';
+import { PaymentHoldService } from './application/PaymentHoldService';
 import { ITokenVerifier } from './domain/ports/IAuthGateway';
 import { IInventoryOutbox } from './domain/ports/IInventoryOutbox';
+import { RealEventFeedImporter } from './infrastructure/feeds/RealEventFeedImporter';
 import { LiveAvailabilityHub } from './infrastructure/live/LiveAvailabilityHub';
 import { AuthController } from './presentation/controllers/AuthController';
 import { BookingController } from './presentation/controllers/BookingController';
 import { EventController } from './presentation/controllers/EventController';
+import { PaymentController } from './presentation/controllers/PaymentController';
 import { createAuthMiddleware } from './presentation/middlewares/authMiddleware';
 import { errorHandler } from './presentation/middlewares/errorHandler';
 import { createAuthRoutes } from './presentation/routes/authRoutes';
 import { createBookingRoutes } from './presentation/routes/bookingRoutes';
 import { createEventRoutes } from './presentation/routes/eventRoutes';
+import { createPaymentRoutes } from './presentation/routes/paymentRoutes';
 
 export interface AppDependencies {
   authService: AuthService;
@@ -23,6 +27,8 @@ export interface AppDependencies {
   corsOrigin: string;
   inventoryOutbox?: IInventoryOutbox;
   liveHub?: LiveAvailabilityHub;
+  paymentHoldService?: PaymentHoldService;
+  realEventImporter?: RealEventFeedImporter;
 }
 
 /**
@@ -43,13 +49,26 @@ export function createApp(deps: AppDependencies): Express {
   const eventController = new EventController(
     deps.eventService,
     deps.inventoryOutbox,
-    deps.liveHub
+    deps.liveHub,
+    deps.realEventImporter
   );
   const bookingController = new BookingController(deps.bookingService);
+  const paymentController = deps.paymentHoldService
+    ? new PaymentController(deps.paymentHoldService)
+    : undefined;
 
   app.use('/api/auth', createAuthRoutes(authController));
-  app.use('/api/events', createEventRoutes(eventController, bookingController, authenticate));
+  app.use(
+    '/api/events',
+    createEventRoutes(eventController, bookingController, authenticate, paymentController)
+  );
   app.use('/api/bookings', createBookingRoutes(bookingController, authenticate));
+
+  if (paymentController) {
+    const { holdRouter, gatewayRouter } = createPaymentRoutes(paymentController, authenticate);
+    app.use('/api/holds', holdRouter);
+    app.use('/api/payments', gatewayRouter);
+  }
 
   app.use((_req, res) => {
     res.status(404).json({

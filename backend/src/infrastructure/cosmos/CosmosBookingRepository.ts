@@ -2,15 +2,14 @@ import { Container, OperationInput } from '@azure/cosmos';
 import { Booking, BookingIntent } from '../../domain/entities/Booking';
 import { Event } from '../../domain/entities/Event';
 import { InventoryChangeEvent } from '../../domain/entities/InventoryChangeEvent';
-import { ConcurrencyRetryError } from '../../domain/errors/DomainError';
 import {
   CreateBookingOptions,
   IBookingRepository,
 } from '../../domain/ports/IBookingRepository';
 import {
+  executeTransactionalBatch,
   fromCosmosBooking,
   fromCosmosBookingIntent,
-  getCosmosStatusCode,
   toBookingIntentDocId,
   toCosmosBooking,
   toCosmosBookingIntent,
@@ -105,13 +104,17 @@ export class CosmosBookingRepository implements IBookingRepository {
       });
     }
 
-    return this.executeBatch(
+    const results = await executeTransactionalBatch(
+      this.eventsBookingsContainer,
       operations,
       updatedEvent.id,
-      1,
-      booking,
       'Event seat availability changed while booking; please retry'
     );
+
+    const bookingResult = results[1];
+    return bookingResult?.resourceBody
+      ? fromCosmosBooking(bookingResult.resourceBody, bookingResult.eTag)
+      : { ...booking, etag: bookingResult?.eTag ?? booking.etag };
   }
 
   async cancelBookingAndRestoreSeats(
@@ -141,58 +144,16 @@ export class CosmosBookingRepository implements IBookingRepository {
       });
     }
 
-    return this.executeBatch(
+    const results = await executeTransactionalBatch(
+      this.eventsBookingsContainer,
       operations,
       updatedEvent.id,
-      0,
-      cancelledBooking,
       'Booking or event was modified concurrently; please retry'
     );
-  }
 
-  private async executeBatch(
-    operations: OperationInput[],
-    partitionKey: string,
-    bookingResultIndex: number,
-    fallbackBooking: Booking,
-    conflictMessage: string
-  ): Promise<Booking> {
-    try {
-      const response = await this.eventsBookingsContainer.items.batch(
-        operations,
-        partitionKey
-      );
-      const responseCode = response.code ?? 200;
-      const results = response.result ?? [];
-      const hasRetryableCollision =
-        responseCode === 412 ||
-        responseCode === 409 ||
-        results.some((op) => op.statusCode === 412 || op.statusCode === 409);
-
-      if (hasRetryableCollision) {
-        throw new ConcurrencyRetryError(conflictMessage);
-      }
-
-      const failedOp = results.find((op) => op.statusCode >= 400);
-      if (responseCode >= 400 || failedOp) {
-        const status = failedOp?.statusCode ?? responseCode;
-        throw new Error(`Cosmos transactional batch failed with status ${status}`);
-      }
-
-      const bookingResult = results[bookingResultIndex];
-      if (bookingResult?.resourceBody) {
-        return fromCosmosBooking(bookingResult.resourceBody, bookingResult.eTag);
-      }
-      return {
-        ...fallbackBooking,
-        etag: bookingResult?.eTag ?? fallbackBooking.etag,
-      };
-    } catch (error) {
-      const status = getCosmosStatusCode(error);
-      if (status === 412 || status === 409) {
-        throw new ConcurrencyRetryError(conflictMessage);
-      }
-      throw error;
-    }
+    const bookingResult = results[0];
+    return bookingResult?.resourceBody
+      ? fromCosmosBooking(bookingResult.resourceBody, bookingResult.eTag)
+      : { ...cancelledBooking, etag: bookingResult?.eTag ?? cancelledBooking.etag };
   }
 }

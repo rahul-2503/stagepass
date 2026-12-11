@@ -10,6 +10,7 @@ export interface Event {
   venueTimeZone?: string;
   ticketPrice: number;
   seatsAvailable: number;
+  sourceUrl?: string;
   version?: number;
   metadataVersion?: number;
   scheduleRevision?: number;

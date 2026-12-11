@@ -40,7 +40,25 @@ export function AdminStudioView({ token, events, onRefresh, onEventUpdated }) {
   const [saving, setSaving] = useState(false);
 
   const [seatInputs, setSeatInputs] = useState({});
+  const [syncingFeeds, setSyncingFeeds] = useState(false);
   const seatRequestKeysRef = useRef({});
+
+  const handleSyncFeeds = async () => {
+    setSyncingFeeds(true);
+    setFormError('');
+    setFeedback('');
+    try {
+      const res = await api.syncLiveEvents(token);
+      await onRefresh?.();
+      setFeedback(
+        `Synced live conferences & sports (${res.added} added, ${res.skipped} already synced via ${(res.sources ?? []).join(', ')}).`
+      );
+    } catch (err) {
+      setFormError(err.message || 'Failed to sync external feeds');
+    } finally {
+      setSyncingFeeds(false);
+    }
+  };
 
   const previewTheme = getCategoryTheme(form.category);
 
@@ -193,17 +211,30 @@ export function AdminStudioView({ token, events, onRefresh, onEventUpdated }) {
         />
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0D0D0D] via-[#0D0D0D]/85 to-transparent" />
 
-        <div className="relative z-10 max-w-xl">
-          <p className="text-[10px] font-medium uppercase tracking-[0.28em] text-[#C5A869]">
-            Atelier Administration · Concurrency-Safe Studio
-          </p>
-          <h1 className="font-serif mt-2 text-4xl font-normal tracking-[-0.01em]">
-            StagePass Organizer Studio
-          </h1>
-          <p className="mt-2.5 text-xs leading-relaxed text-[#D0CAC0] sm:text-sm">
-            Curate new performances, adjust pricing or schedules without overwriting live seat sales,
-            expand venue capacities with retry protection, and archive concluded shows.
-          </p>
+        <div className="relative z-10 flex flex-wrap items-end justify-between gap-6">
+          <div className="max-w-xl">
+            <p className="text-[10px] font-medium uppercase tracking-[0.28em] text-[#C5A869]">
+              Atelier Administration · Concurrency-Safe Studio
+            </p>
+            <h1 className="font-serif mt-2 text-4xl font-normal tracking-[-0.01em]">
+              StagePass Organizer Studio
+            </h1>
+            <p className="mt-2.5 text-xs leading-relaxed text-[#D0CAC0] sm:text-sm">
+              Curate new performances, adjust pricing or schedules without overwriting live seat sales,
+              expand venue capacities with retry protection, and archive concluded shows.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            disabled={syncingFeeds}
+            onClick={() => void handleSyncFeeds()}
+            style={{ '--atelier-fill': '#C5A869' }}
+            className="btn-atelier inline-flex items-center gap-2 border border-[#C5A869]/60 bg-transparent px-5 py-3 text-[10px] font-semibold uppercase tracking-[0.22em] text-[#FAF9F6] hover:text-[#0F0F0F] disabled:opacity-50"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${syncingFeeds ? 'animate-spin' : ''}`} />
+            {syncingFeeds ? 'Syncing Feeds...' : 'Sync Live Feeds (Confs.tech + ESPN)'}
+          </button>
         </div>
       </div>
 

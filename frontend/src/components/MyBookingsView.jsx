@@ -142,6 +142,11 @@ export function MyBookingsView({ token, onBookingCancelled }) {
                       <Calendar className="h-3.5 w-3.5 text-[#8E887E]" />
                       {formatted} ({zoneLabel})
                     </span>
+                    {booking.paymentMethod && (
+                      <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#8E6F36]">
+                        Paid · {booking.paymentMethod} ({booking.paymentRef})
+                      </span>
+                    )}
                   </div>
                 </div>
 

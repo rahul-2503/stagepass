@@ -3,49 +3,15 @@ import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { formatEventDateTime, formatPrice } from '../utils/formatters';
 import { getCategoryTheme } from '../utils/posterThemes';
 
-export function AtelierHeroShowcase({ events = [], onQuickBook, onSelectCategory }) {
-  const featuredList =
-    events.length > 0
-      ? events.slice(0, 4)
-      : [
-          {
-            id: 'lookbook-concert',
-            name: 'Autumn Philharmonic & Acoustic Premieres',
-            category: 'concert',
-            venue: 'Palais Stage · Live Synchronization',
-            dateTime: '2026-12-25T13:30:00.000Z',
-            venueTimeZone: 'Asia/Kolkata',
-            ticketPrice: 2499,
-            seatsAvailable: 148,
-            eventCode: 'ATELIER-01',
-            version: 1,
-          },
-          {
-            id: 'lookbook-conference',
-            name: 'Architectural Tech & Design Colloquium',
-            category: 'conference',
-            venue: 'Travertine Pavilion Gallery',
-            dateTime: '2027-01-01T04:30:00.000Z',
-            venueTimeZone: 'Asia/Kolkata',
-            ticketPrice: 1499,
-            seatsAvailable: 200,
-            eventCode: 'ATELIER-02',
-            version: 1,
-          },
-        ];
-
+export function AtelierHeroShowcase({ events = [], onQuickBook }) {
   const [activeIndex, setActiveIndex] = useState(0);
   const [paused, setPaused] = useState(false);
 
-  const safeIndex = activeIndex % featuredList.length;
-  const activeEvent = featuredList[safeIndex];
+  const featuredList = events.slice(0, 4);
+  const hasRealEvents = featuredList.length > 0;
+  const safeIndex = hasRealEvents ? activeIndex % featuredList.length : 0;
+  const activeEvent = hasRealEvents ? featuredList[safeIndex] : null;
   const theme = getCategoryTheme(activeEvent?.category);
-  const hasRealEvents = events.length > 0;
-  const soldOut = activeEvent.seatsAvailable <= 0;
-  const { formatted, zoneLabel } = formatEventDateTime(
-    activeEvent.dateTime,
-    activeEvent.venueTimeZone
-  );
 
   useEffect(() => {
     if (paused || featuredList.length <= 1) return undefined;
@@ -55,13 +21,38 @@ export function AtelierHeroShowcase({ events = [], onQuickBook, onSelectCategory
     return () => clearInterval(timer);
   }, [paused, featuredList.length]);
 
-  const handlePrimaryAction = () => {
-    if (hasRealEvents && onQuickBook && !soldOut) {
-      onQuickBook(activeEvent);
-    } else if (onSelectCategory) {
-      onSelectCategory(activeEvent.category);
-    }
-  };
+  if (!activeEvent) {
+    return (
+      <section className="relative overflow-hidden bg-[#0D0D0D] text-[#FAF9F6]">
+        <div className="mx-auto grid max-w-7xl lg:h-[360px] lg:grid-cols-12">
+          <div className="flex flex-col justify-center px-6 py-10 sm:px-10 lg:col-span-6">
+            <p className="text-[10px] font-medium uppercase tracking-[0.28em] text-[#C5A869]">
+              Maison StagePass · Live Box Office
+            </p>
+            <h1 className="font-serif mt-3 text-4xl font-normal leading-tight text-[#FAF9F6]">
+              Live Performance Calendar
+            </h1>
+            <p className="mt-3 text-xs leading-relaxed text-[#C7C2B8]">
+              Synchronizing real-time ticket availability from Azure Cosmos DB...
+            </p>
+          </div>
+          <div className="relative h-[220px] overflow-hidden bg-[#161513] lg:col-span-6 lg:h-full">
+            <img
+              src="/images/hero-atelier.jpg"
+              alt="StagePass architectural foyer"
+              className="h-full w-full object-cover opacity-75"
+            />
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  const soldOut = activeEvent.seatsAvailable <= 0;
+  const { formatted, zoneLabel } = formatEventDateTime(
+    activeEvent.dateTime,
+    activeEvent.venueTimeZone
+  );
 
   return (
     <section
@@ -77,11 +68,7 @@ export function AtelierHeroShowcase({ events = [], onQuickBook, onSelectCategory
           <div>
             <div className="flex items-center gap-3 text-[10px] font-medium uppercase tracking-[0.28em] text-[#C5A869]">
               <span className="h-1.5 w-1.5 rounded-full bg-[#C5A869] animate-pulse" />
-              <span>
-                {hasRealEvents
-                  ? `Season Spotlight · ${events.length} Live Performances`
-                  : 'Maison StagePass · Season 2026–27'}
-              </span>
+              <span>Season Spotlight · {events.length} Live Events</span>
             </div>
 
             <div className="mt-5">
@@ -104,8 +91,7 @@ export function AtelierHeroShowcase({ events = [], onQuickBook, onSelectCategory
           </div>
 
           <div className="mt-6 space-y-4">
-            {/* Live Inventory Readout + Satin Sweep CTA */}
-            <div className="flex flex-wrap items-end justify-between gap-4 border-t border-white/15 pt-5">
+            <div className="flex flex-wrap items-end justify-between gap-4 border-t border-white/15 pt-4">
               <div>
                 <p className="text-[10px] uppercase tracking-[0.22em] text-[#8E887E]">
                   Admission
@@ -128,12 +114,12 @@ export function AtelierHeroShowcase({ events = [], onQuickBook, onSelectCategory
             <div className="flex flex-wrap items-center justify-between gap-4">
               <button
                 type="button"
-                disabled={hasRealEvents && soldOut}
-                onClick={handlePrimaryAction}
+                disabled={soldOut}
+                onClick={() => onQuickBook?.(activeEvent)}
                 style={{ '--atelier-fill': '#C5A869' }}
                 className="btn-atelier inline-flex items-center gap-3 border border-[#FAF9F6]/60 bg-[#FAF9F6] px-6 py-3 text-[11px] font-semibold uppercase tracking-[0.24em] text-[#0F0F0F] hover:border-[#C5A869] hover:text-[#0F0F0F] disabled:cursor-not-allowed disabled:opacity-40"
               >
-                <span>{soldOut ? 'Sold Out' : hasRealEvents ? 'Reserve Admission' : 'Explore Collection'}</span>
+                <span>{soldOut ? 'Sold Out' : 'Reserve Admission'}</span>
                 <ArrowRight className="h-3.5 w-3.5" />
               </button>
 
@@ -177,7 +163,6 @@ export function AtelierHeroShowcase({ events = [], onQuickBook, onSelectCategory
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0D0D0D] via-[#0D0D0D]/20 to-transparent" />
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0D0D0D]/70 via-transparent to-transparent" />
 
-          {/* Interactive Lookbook Chapter Tabs inside bottom-right frame */}
           {featuredList.length > 1 && (
             <div className="absolute bottom-5 right-5 left-5 z-20 flex flex-wrap items-center justify-end gap-2">
               {featuredList.map((item, idx) => (
@@ -200,8 +185,4 @@ export function AtelierHeroShowcase({ events = [], onQuickBook, onSelectCategory
       </div>
     </section>
   );
-}
-
-export function HeroBentoMosaic(props) {
-  return <AtelierHeroShowcase {...props} />;
 }

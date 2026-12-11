@@ -5,6 +5,7 @@ import { BookingModal } from './components/BookingModal';
 import { CategoryStrip } from './components/CategoryStrip';
 import { AtelierHeroShowcase } from './components/EditorialIllustrations';
 import { EventCard } from './components/EventCard';
+import { MockPaymentGatewayView } from './components/MockPaymentGatewayView';
 import { MyBookingsView } from './components/MyBookingsView';
 import { Navbar } from './components/Navbar';
 import { SearchBar } from './components/SearchBar';
@@ -43,6 +44,12 @@ function loadPendingCheckout() {
   }
 }
 
+function extractHoldIdFromPath() {
+  if (typeof window === 'undefined') return null;
+  const match = /^\/pay\/([^/]+)\/?$/.exec(window.location.pathname);
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
 export function App() {
   const [auth, setAuth] = useState(loadStoredAuth);
   const [activeTab, setActiveTab] = useState('events');
@@ -50,6 +57,10 @@ export function App() {
   const [appliedFilters, setAppliedFilters] = useState(EMPTY_FILTERS);
 
   const [bookingModalState, setBookingModalState] = useState(null);
+  const [gatewaySession, setGatewaySession] = useState(() => {
+    const holdId = extractHoldIdFromPath();
+    return holdId ? { holdId, initialHold: null } : null;
+  });
   const [resumeNotice, setResumeNotice] = useState(loadPendingCheckout);
 
   const authRef = useRef(auth);
@@ -69,16 +80,36 @@ export function App() {
     patchEventDirect,
   } = useLiveEvents(auth?.token ?? null, appliedFilters);
 
-  const handleLogout = useCallback((preservePending = false) => {
-    if (!preservePending) {
-      sessionStorage.removeItem(PENDING_CHECKOUT_KEY);
-      setResumeNotice(null);
+  const navigateUrl = useCallback((path) => {
+    if (typeof window !== 'undefined' && window.location.pathname !== path) {
+      window.history.pushState({}, '', path);
     }
-    localStorage.removeItem(AUTH_STORAGE_KEY);
-    setAuth(null);
-    setBookingModalState(null);
-    setActiveTab('events');
   }, []);
+
+  useEffect(() => {
+    const onPopState = () => {
+      const holdId = extractHoldIdFromPath();
+      setGatewaySession(holdId ? { holdId, initialHold: null } : null);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const handleLogout = useCallback(
+    (preservePending = false) => {
+      if (!preservePending) {
+        sessionStorage.removeItem(PENDING_CHECKOUT_KEY);
+        setResumeNotice(null);
+      }
+      localStorage.removeItem(AUTH_STORAGE_KEY);
+      setAuth(null);
+      setBookingModalState(null);
+      setGatewaySession(null);
+      navigateUrl('/');
+      setActiveTab('events');
+    },
+    [navigateUrl]
+  );
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
@@ -138,6 +169,12 @@ export function App() {
     void refresh(next);
   };
 
+  const handleStartGatewayPayment = (hold) => {
+    setBookingModalState(null);
+    setGatewaySession({ holdId: hold.id, initialHold: hold });
+    navigateUrl(`/pay/${encodeURIComponent(hold.id)}`);
+  };
+
   const activeModalEvent = bookingModalState
     ? eventsById[bookingModalState.eventId] ?? bookingModalState.fallbackEvent
     : null;
@@ -147,7 +184,11 @@ export function App() {
       <Navbar
         user={auth?.user ?? null}
         activeTab={activeTab}
-        onNavigate={setActiveTab}
+        onNavigate={(tab) => {
+          setGatewaySession(null);
+          navigateUrl('/');
+          setActiveTab(tab);
+        }}
         onLogout={() => handleLogout(false)}
         streamState={streamState}
       />
@@ -155,6 +196,40 @@ export function App() {
       {!auth ? (
         <main>
           <AuthView onAuthSuccess={handleAuthSuccess} resumeNotice={resumeNotice} />
+        </main>
+      ) : gatewaySession ? (
+        <main>
+          <MockPaymentGatewayView
+            token={auth.token}
+            holdId={gatewaySession.holdId}
+            initialHold={gatewaySession.initialHold}
+            onPaymentConfirmed={(booking) => {
+              setGatewaySession(null);
+              navigateUrl('/');
+              void refresh(appliedFilters);
+              const evtFallback = eventsById[booking.eventId] ?? {
+                id: booking.eventId,
+                eventCode: booking.eventCode,
+                name: booking.eventName,
+                venue: booking.eventVenue,
+                dateTime: booking.eventDateTime,
+                venueTimeZone: booking.venueTimeZone,
+                category: 'concert',
+                ticketPrice: booking.unitPrice,
+                seatsAvailable: 0,
+              };
+              setBookingModalState({
+                eventId: booking.eventId,
+                fallbackEvent: evtFallback,
+                initialConfirmedBooking: booking,
+              });
+            }}
+            onCancelledReturn={() => {
+              setGatewaySession(null);
+              navigateUrl('/');
+              void refresh(appliedFilters);
+            }}
+          />
         </main>
       ) : (
         <main>
@@ -261,7 +336,9 @@ export function App() {
           token={auth.token}
           initialTickets={bookingModalState.initialTickets ?? '1'}
           initialRequestKey={bookingModalState.initialRequestKey}
+          initialConfirmedBooking={bookingModalState.initialConfirmedBooking ?? null}
           onClose={() => setBookingModalState(null)}
+          onStartGatewayPayment={handleStartGatewayPayment}
           onBookingConfirmed={(booking) => {
             patchEventDirect({
               ...activeModalEvent,

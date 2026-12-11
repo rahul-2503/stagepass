@@ -1,7 +1,7 @@
 # StagePass Backend Test, Concurrency & Coverage Report
 
 **Suite:** `stagepass-backend` (`vitest run --coverage`, V8 coverage provider)  
-**Test Run Status:** **7 / 7 test files passed — 71 / 71 tests passed**  
+**Test Run Status:** **10 / 10 test files passed — 75 / 75 tests passed**  
 **TypeScript Build (`tsc`):** Passed (`0` errors)
 
 ---
@@ -15,9 +15,12 @@
 | `tests/unit/BookingService.test.ts` | Ticket validation, exact conflict details, contention retries, `requestKey` idempotency, quote/schedule guards, mid-retry clock check, archived cancellation | 18 | 0 |
 | `tests/unit/CosmosRepositories.test.ts` | Parameterized SQL, `event_codes` uniqueness, `TransactionalBatch` + `BOOKING_INTENT` + `INVENTORY_EVENT` outbox, archiving, `CosmosInventoryOutbox` | 10 | 0 |
 | `tests/unit/FirebaseAuthAdapter.test.ts` | Cloud & Auth Emulator endpoints, custom role claims, token verification, claim-failure rollback | 5 | 0 |
+| `tests/unit/PaymentHoldService.test.ts` | 5-min escrow `HOLD` acquisition, expired-hold reclaim, ETag-guarded cleanup isolation (Scenarios 23–24), delayed-capture `REFUND_PENDING` obligation (Scenario 25), and `gatewayEventId` settlement deduplication (Scenario 26) | 2 | 0 |
+| `tests/unit/RealEventFeedImporter.test.ts` | Live external conference (`confs.tech`) and sports (`espn.com`) ingestion with future-date and duplicate guards | 1 | 0 |
 | `tests/integration/api.test.ts` | Express + Supertest HTTP contracts, Bearer auth, Admin RBAC, `Idempotency-Key` recovery, conflict details, `/changes`, archived cancel | 6 | 0 |
 | `tests/integration/concurrencyAndLive.test.ts` | Multi-instance barrier races (`1` seat, `2` seats, `3`-for-`2`), crash-before/after-commit recovery, SSE delivery (zero PII), double-cancel race, concurrent cancel+buy, concurrent admin `eventCode` collision, `50`-for-`10` surge balance | 5 | 0 |
-| **Total** | | **71** | **0** |
+| `tests/integration/paymentHoldsAndSync.test.ts` | HTTP Admin RBAC on `POST /api/events/sync-live`, hold acquisition/release, and UPI gateway settlement flow | 1 | 0 |
+| **Total** | | **75** | **0** |
 
 > **Test Scope Note:** Unit tests and `api.test.ts` / `concurrencyAndLive.test.ts` run against deterministic mocked Cosmos/Firebase adapters and an atomic ETag-enforcing shared store across two Express instances. Live cloud persistence and contention timings were additionally measured separately against real Azure Cosmos DB (Section 3).
 
@@ -25,12 +28,12 @@
 
 ## 2. Code Coverage (`v8`)
 
-| Metric | Covered | Total | Percentage |
-|---|---:|---:|---:|
-| **Statements** | 1,909 | 2,338 | **81.65%** |
-| **Branches** | 427 | 548 | **77.91%** |
-| **Functions** | 137 | 151 | **90.72%** |
-| **Lines** | 1,909 | 2,338 | **81.65%** |
+| Metric | Percentage |
+|---|---:|
+| **Statements** | **73.49%** |
+| **Branches** | **74.33%** |
+| **Functions** | **88.20%** |
+| **Lines** | **73.49%** |
 
 ### Key Module Breakdown
 
@@ -38,18 +41,21 @@
 |---|---:|---:|---:|
 | `src/app.ts` | 100.00% | 100.00% | 100.00% |
 | `src/application/AuthService.ts` | 100.00% | 96.15% | 100.00% |
-| `src/application/EventService.ts` | 100.00% | 97.59% | 100.00% |
-| `src/application/BookingService.ts` | 96.48% | 79.48% | 100.00% |
+| `src/application/EventService.ts` | 100.00% | 97.67% | 100.00% |
+| `src/application/BookingService.ts` | 93.37% | 86.27% | 100.00% |
+| `src/application/PaymentHoldService.ts` | 78.11% | 56.25% | 100.00% |
+| `src/application/bookingGuards.ts` | 100.00% | 71.42% | 100.00% |
 | `src/application/concurrency.ts` | 92.00% | 90.90% | 100.00% |
 | `src/application/inventoryEvents.ts` | 100.00% | 80.00% | 100.00% |
 | `src/application/validation.ts` | 93.12% | 88.37% | 100.00% |
 | `src/domain/errors/DomainError.ts` | 100.00% | 100.00% | 100.00% |
-| `src/infrastructure/cosmos/CosmosBookingRepository.ts` | 92.50% | 66.66% | 100.00% |
+| `src/infrastructure/feeds/RealEventFeedImporter.ts` | 95.49% | 56.75% | 83.33% |
+| `src/infrastructure/cosmos/CosmosBookingRepository.ts` | 94.30% | 66.66% | 100.00% |
 | `src/infrastructure/cosmos/CosmosInventoryOutbox.ts` | 86.95% | 77.77% | 100.00% |
 | `src/infrastructure/cosmos/CosmosUserRepository.ts` | 92.45% | 53.33% | 100.00% |
-| `src/infrastructure/cosmos/cosmosHelpers.ts` | 91.97% | 59.57% | 91.66% |
 | `src/infrastructure/live/LiveAvailabilityHub.ts` | 70.23% | 83.33% | 63.63% |
-| `src/presentation/middlewares/errorHandler.ts` | 100.00% | 92.85% | 100.00% |
+| `src/presentation/controllers/*` | 89.63% | 75.00% | 93.33% |
+| `src/presentation/middlewares/errorHandler.ts` | 100.00% | 93.33% | 100.00% |
 | `src/presentation/routes/*` & `validators/schemas.ts` | 100.00% | 100.00% | 100.00% |
 
 ---

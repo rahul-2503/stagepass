@@ -1,5 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Minus, Plus, RefreshCw, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowRight,
+  CheckCircle2,
+  CreditCard,
+  Minus,
+  Plus,
+  RefreshCw,
+  X,
+  Zap,
+} from 'lucide-react';
 import { ApiError, api } from '../services/api';
 import { formatEventDateTime, formatPrice, hasEventStarted } from '../utils/formatters';
 import { getCategoryTheme } from '../utils/posterThemes';
@@ -16,8 +26,10 @@ export function BookingModal({
   token,
   initialTickets = '1',
   initialRequestKey,
+  initialConfirmedBooking = null,
   onClose,
   onBookingConfirmed,
+  onStartGatewayPayment,
   onConflictSnapshot,
   onRefreshEvent,
   onGoToBookings,
@@ -25,10 +37,13 @@ export function BookingModal({
   const [rawTickets, setRawTickets] = useState(String(initialTickets));
   const [quotedPrice, setQuotedPrice] = useState(event.ticketPrice);
   const [quotedRevision, setQuotedRevision] = useState(event.scheduleRevision ?? 1);
-  const [phase, setPhase] = useState('idle'); // idle | checking | network_uncertain | confirmed
+  const [checkoutMode, setCheckoutMode] = useState(
+    onStartGatewayPayment ? 'gateway' : 'express'
+  );
+  const [phase, setPhase] = useState(initialConfirmedBooking ? 'confirmed' : 'idle');
   const [errorMsg, setErrorMsg] = useState('');
   const [quoteBanner, setQuoteBanner] = useState('');
-  const [confirmedBooking, setConfirmedBooking] = useState(null);
+  const [confirmedBooking, setConfirmedBooking] = useState(initialConfirmedBooking);
 
   const requestKeyRef = useRef(initialRequestKey || createRequestKey());
   const inFlightRef = useRef(false);
@@ -95,20 +110,18 @@ export function BookingModal({
     return () => window.removeEventListener('online', onOnline);
   });
 
-  const submitBooking = async () => {
-    if (inFlightRef.current) return;
-
+  const validateBeforeSubmit = () => {
     if (!isWholePositive) {
       setErrorMsg('Tickets must be a whole number of at least 1.');
-      return;
+      return false;
     }
     if (started) {
       setErrorMsg('Cannot book tickets for a past or already started event.');
-      return;
+      return false;
     }
     if (soldOut) {
       setErrorMsg('This event has sold out.');
-      return;
+      return false;
     }
     if (parsedNum > event.seatsAvailable) {
       setErrorMsg(
@@ -116,8 +129,54 @@ export function BookingModal({
           ? 'Only 1 ticket is left'
           : `Only ${event.seatsAvailable} tickets are available`
       );
-      return;
+      return false;
     }
+    return true;
+  };
+
+  const handleConflictError = (err) => {
+    setPhase('idle');
+    if (err.details) {
+      onConflictSnapshot?.(event.id, err.details);
+    } else {
+      void onRefreshEvent?.(event.id);
+    }
+
+    if (err.details?.reason === 'PRICE_CHANGED' || err.details?.reason === 'SCHEDULE_CHANGED') {
+      setQuoteBanner(err.message);
+    } else {
+      setErrorMsg(err.message);
+    }
+  };
+
+  const submitGatewayHold = async () => {
+    if (inFlightRef.current || !validateBeforeSubmit()) return;
+
+    inFlightRef.current = true;
+    setPhase('checking');
+    setErrorMsg('');
+
+    try {
+      const res = await api.createHold(token, event.id, {
+        tickets: parsedNum,
+        expectedPrice: quotedPrice,
+        expectedScheduleRevision: quotedRevision,
+      });
+      onStartGatewayPayment?.(res.hold);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409) {
+        handleConflictError(err);
+      } else {
+        setPhase('idle');
+        setErrorMsg(err.message || 'Could not reserve hold for payment');
+      }
+    } finally {
+      inFlightRef.current = false;
+    }
+  };
+
+  const submitBooking = async () => {
+    if (inFlightRef.current || !validateBeforeSubmit()) return;
 
     inFlightRef.current = true;
     setPhase('checking');
@@ -140,18 +199,7 @@ export function BookingModal({
           'Checking your booking — your connection dropped while confirming. Click verify once online.'
         );
       } else if (err instanceof ApiError && err.status === 409) {
-        setPhase('idle');
-        if (err.details) {
-          onConflictSnapshot?.(event.id, err.details);
-        } else {
-          void onRefreshEvent?.(event.id);
-        }
-
-        if (err.details?.reason === 'PRICE_CHANGED' || err.details?.reason === 'SCHEDULE_CHANGED') {
-          setQuoteBanner(err.message);
-        } else {
-          setErrorMsg(err.message);
-        }
+        handleConflictError(err);
       } else {
         setPhase('idle');
         setErrorMsg(err.message || 'Booking could not be completed');
@@ -225,6 +273,13 @@ export function BookingModal({
                   </p>
                 </div>
               </div>
+
+              {confirmedBooking.paymentMethod && (
+                <p className="mt-4 border-t border-white/15 pt-3 text-[11px] uppercase tracking-[0.18em] text-[#C7C2B8]">
+                  Settled via {confirmedBooking.paymentMethod.toUpperCase()} ·{' '}
+                  {confirmedBooking.paymentRef}
+                </p>
+              )}
             </div>
 
             <div className="mt-7 flex flex-wrap justify-end gap-3">
@@ -326,7 +381,7 @@ export function BookingModal({
                 </div>
               )}
 
-              <div className="mt-6">
+              <div className="mt-5">
                 <label
                   htmlFor="booking-ticket-count"
                   className="block text-[10px] font-medium uppercase tracking-[0.2em] text-[#7A756D]"
@@ -334,7 +389,7 @@ export function BookingModal({
                   Number of Tickets
                 </label>
 
-                <div className="mt-3 flex flex-wrap items-center gap-2.5">
+                <div className="mt-2.5 flex flex-wrap items-center gap-2.5">
                   <button
                     type="button"
                     aria-label="Decrease tickets"
@@ -385,6 +440,41 @@ export function BookingModal({
                 </div>
               </div>
 
+              {onStartGatewayPayment && (
+                <div className="mt-5">
+                  <p className="text-[10px] font-medium uppercase tracking-[0.2em] text-[#7A756D]">
+                    Settlement Method
+                  </p>
+                  <div className="mt-2 grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setCheckoutMode('gateway')}
+                      className={`flex items-center gap-2 border px-3 py-2.5 text-left text-[11px] font-medium transition ${
+                        checkoutMode === 'gateway'
+                          ? 'border-[#0F0F0F] bg-[#0F0F0F] text-[#FAF9F6]'
+                          : 'border-[#E4DFD6] bg-white text-[#5E5B55] hover:border-[#0F0F0F]'
+                      }`}
+                    >
+                      <CreditCard className="h-3.5 w-3.5 shrink-0 text-[#C5A869]" />
+                      <span>UPI / Card Gateway</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setCheckoutMode('express')}
+                      className={`flex items-center gap-2 border px-3 py-2.5 text-left text-[11px] font-medium transition ${
+                        checkoutMode === 'express'
+                          ? 'border-[#0F0F0F] bg-[#0F0F0F] text-[#FAF9F6]'
+                          : 'border-[#E4DFD6] bg-white text-[#5E5B55] hover:border-[#0F0F0F]'
+                      }`}
+                    >
+                      <Zap className="h-3.5 w-3.5 shrink-0 text-[#C5A869]" />
+                      <span>Instant Confirm</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {errorMsg && (
                 <p
                   role="alert"
@@ -407,7 +497,7 @@ export function BookingModal({
                   </button>
                 </div>
               ) : (
-                <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-[#E4DFD6] pt-5">
+                <div className="mt-7 flex flex-wrap items-center justify-between gap-3 border-t border-[#E4DFD6] pt-5">
                   <button
                     type="button"
                     onClick={onClose}
@@ -415,21 +505,45 @@ export function BookingModal({
                   >
                     Cancel
                   </button>
-                  <button
-                    type="button"
-                    disabled={phase === 'checking' || soldOut || started || Boolean(quoteBanner)}
-                    onClick={() => void submitBooking()}
-                    style={{ '--atelier-fill': '#B89B5E' }}
-                    className="btn-atelier bg-[#0F0F0F] px-6 py-2.5 text-[10px] font-semibold uppercase tracking-[0.22em] text-[#FAF9F6] hover:text-[#0F0F0F] disabled:cursor-not-allowed disabled:opacity-45"
-                  >
-                    {phase === 'checking'
-                      ? 'Checking seat availability...'
-                      : soldOut
-                        ? 'Sold Out'
-                        : started
-                          ? 'Event Started'
-                          : `Confirm Booking (${formatPrice((isWholePositive ? parsedNum : 0) * quotedPrice)})`}
-                  </button>
+
+                  {checkoutMode === 'gateway' && onStartGatewayPayment ? (
+                    <button
+                      type="button"
+                      disabled={phase === 'checking' || soldOut || started || Boolean(quoteBanner)}
+                      onClick={() => void submitGatewayHold()}
+                      style={{ '--atelier-fill': '#B89B5E' }}
+                      className="btn-atelier inline-flex items-center gap-2 bg-[#0F0F0F] px-6 py-2.5 text-[10px] font-semibold uppercase tracking-[0.2em] text-[#FAF9F6] hover:text-[#0F0F0F] disabled:cursor-not-allowed disabled:opacity-45"
+                    >
+                      <span>
+                        {phase === 'checking'
+                          ? 'Hold & Redirecting...'
+                          : soldOut
+                            ? 'Sold Out'
+                            : started
+                              ? 'Event Started'
+                              : `Proceed to Pay (${formatPrice((isWholePositive ? parsedNum : 0) * quotedPrice)})`}
+                      </span>
+                      {!soldOut && !started && phase !== 'checking' && (
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={phase === 'checking' || soldOut || started || Boolean(quoteBanner)}
+                      onClick={() => void submitBooking()}
+                      style={{ '--atelier-fill': '#B89B5E' }}
+                      className="btn-atelier bg-[#0F0F0F] px-6 py-2.5 text-[10px] font-semibold uppercase tracking-[0.22em] text-[#FAF9F6] hover:text-[#0F0F0F] disabled:cursor-not-allowed disabled:opacity-45"
+                    >
+                      {phase === 'checking'
+                        ? 'Checking seat availability...'
+                        : soldOut
+                          ? 'Sold Out'
+                          : started
+                            ? 'Event Started'
+                            : `Confirm Booking (${formatPrice((isWholePositive ? parsedNum : 0) * quotedPrice)})`}
+                    </button>
+                  )}
                 </div>
               )}
             </div>

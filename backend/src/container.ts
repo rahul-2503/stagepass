@@ -3,6 +3,7 @@ import { createApp } from './app';
 import { AuthService } from './application/AuthService';
 import { BookingService } from './application/BookingService';
 import { EventService } from './application/EventService';
+import { PaymentHoldService } from './application/PaymentHoldService';
 import { AppConfig } from './config/env';
 import {
   FirebaseAuthAdapter,
@@ -12,8 +13,10 @@ import { SystemClock } from './infrastructure/clock/SystemClock';
 import { CosmosBookingRepository } from './infrastructure/cosmos/CosmosBookingRepository';
 import { initCosmosContainers } from './infrastructure/cosmos/CosmosDatabase';
 import { CosmosEventRepository } from './infrastructure/cosmos/CosmosEventRepository';
+import { CosmosHoldRepository } from './infrastructure/cosmos/CosmosHoldRepository';
 import { CosmosInventoryOutbox } from './infrastructure/cosmos/CosmosInventoryOutbox';
 import { CosmosUserRepository } from './infrastructure/cosmos/CosmosUserRepository';
+import { RealEventFeedImporter } from './infrastructure/feeds/RealEventFeedImporter';
 import {
   LiveAvailabilityHub,
   OutboxDispatcher,
@@ -24,6 +27,7 @@ export interface WiredContainer {
   authService: AuthService;
   eventService: EventService;
   bookingService: BookingService;
+  paymentHoldService: PaymentHoldService;
   liveHub: LiveAvailabilityHub;
   outboxDispatcher: OutboxDispatcher;
 }
@@ -52,6 +56,7 @@ export async function buildContainer(config: AppConfig): Promise<WiredContainer>
   const userRepo = new CosmosUserRepository(usersContainer);
   const eventRepo = new CosmosEventRepository(eventsBookingsContainer, eventCodesContainer);
   const bookingRepo = new CosmosBookingRepository(eventsBookingsContainer);
+  const holdRepo = new CosmosHoldRepository(eventsBookingsContainer);
   const inventoryOutbox = new CosmosInventoryOutbox(eventsBookingsContainer);
   const liveHub = new LiveAvailabilityHub();
   const outboxDispatcher = new OutboxDispatcher(inventoryOutbox, liveHub);
@@ -72,9 +77,16 @@ export async function buildContainer(config: AppConfig): Promise<WiredContainer>
     config.adminRegistrationSecret
   );
   const eventService = new EventService(eventRepo, clock, publishChange);
-  const bookingService = new BookingService(bookingRepo, eventRepo, clock, publishChange);
+  const paymentHoldService = new PaymentHoldService(holdRepo, eventRepo, clock, publishChange);
+  const bookingService = new BookingService(
+    bookingRepo,
+    eventRepo,
+    clock,
+    publishChange,
+    (eventId) => paymentHoldService.reclaimExpiredHolds(eventId)
+  );
+  const realEventImporter = new RealEventFeedImporter();
 
-  // Flush any pending outbox deliveries left from an interrupted run and poll periodically.
   void outboxDispatcher.flushPending().catch(() => undefined);
   outboxDispatcher.startPolling(3000);
 
@@ -86,7 +98,17 @@ export async function buildContainer(config: AppConfig): Promise<WiredContainer>
     corsOrigin: config.corsOrigin,
     inventoryOutbox,
     liveHub,
+    paymentHoldService,
+    realEventImporter,
   });
 
-  return { app, authService, eventService, bookingService, liveHub, outboxDispatcher };
+  return {
+    app,
+    authService,
+    eventService,
+    bookingService,
+    paymentHoldService,
+    liveHub,
+    outboxDispatcher,
+  };
 }

@@ -16,6 +16,9 @@ export interface Booking {
   status: BookingStatus;
   cancelledAt?: string;
   requestKey?: string;
+  holdId?: string;
+  paymentMethod?: string;
+  paymentRef?: string;
   etag?: string;
 }
 

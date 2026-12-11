@@ -78,6 +78,18 @@ export function EventCard({ event, recentlyUpdated, onBook }) {
               <Clock className="h-3.5 w-3.5 shrink-0" />
               <span>Venue time: {zoneLabel}</span>
             </p>
+            {event.sourceUrl && (
+              <p className="pt-0.5 text-[10px] font-medium uppercase tracking-[0.18em]">
+                <a
+                  href={event.sourceUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[#8E6F36] underline underline-offset-4 hover:text-[#0F0F0F]"
+                >
+                  Official Listing ↗
+                </a>
+              </p>
+            )}
           </div>
         </div>
       </div>

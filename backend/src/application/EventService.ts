@@ -28,6 +28,7 @@ export interface CreateEventInput {
   venueTimeZone?: string;
   ticketPrice: number;
   seatsAvailable: number;
+  sourceUrl?: string;
 }
 
 export type UpdateEventInput = Partial<CreateEventInput> & {
@@ -255,7 +256,10 @@ export class EventService {
     }, 'Event capacity changed concurrently; please retry');
   }
 
-  private validateEventFields(input: CreateEventInput): Required<CreateEventInput> {
+  private validateEventFields(input: CreateEventInput): Omit<CreateEventInput, 'venueTimeZone'> & {
+    venueTimeZone: string;
+  } {
+    const trimmedUrl = input.sourceUrl?.trim();
     return {
       eventCode: requireNonEmptyString(input.eventCode, 'Event code'),
       name: requireNonEmptyString(input.name, 'Event name'),
@@ -265,6 +269,7 @@ export class EventService {
       venueTimeZone: validateTimeZone(input.venueTimeZone, DEFAULT_VENUE_TIME_ZONE),
       ticketPrice: requireNonNegativePrice(input.ticketPrice, 'Ticket price'),
       seatsAvailable: requireWholeNumber(input.seatsAvailable, 'Seats available', 0),
+      ...(trimmedUrl ? { sourceUrl: trimmedUrl } : {}),
     };
   }
 

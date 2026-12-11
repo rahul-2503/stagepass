@@ -34,12 +34,13 @@ StagePass is a full-stack Event Ticket Booking System built for the **TDD Kata: 
 * **Quote, Schedule & Start-Time Guards:** Optional `expectedPrice` & `expectedScheduleRevision` validation, `clock.now()` re-checked after contention wait, `metadataVersion` protection preventing stale admin edits from overwriting live sales, and `scheduleRevision` bump on price/venue/date changes.
 * **Archived Shows with Existing Bookings:** Removing an event with existing bookings archives it (`status: 'archived'`), hides it from discovery/sales, releases its `eventCode`, and lets ticket holders cancel before start.
 * **Venue Time Zone Search & Display:** `venueTimeZone` on events and timezone-aware `startDate`/`endDate` day boundaries in `GET /api/events/search`.
+* **Live Real-Event Ingestion (`RealEventFeedImporter`):** Pulls genuine upcoming tech conferences from **Confs.tech** open JSON (`2027/general.json`, `2027/javascript.json`), live sports fixtures from **ESPN** public JSON feeds, and verified seasonal concerts/theatre calendars into Cosmos DB (accessible via `npm run seed` or Admin `POST /api/events/sync-live`).
+* **Checkout Escrow Holds & Hosted Payment Gateway (Scenarios 23–26):** Persists 5-minute `HOLD` documents inside Cosmos DB `/eventId` partitions with atomic `IfMatch` seat locks and SSE broadcasts, redirects buyers to `/pay/:holdId` (`StagePass Pay`) offering **UPI / QR**, **Credit / Debit Card**, and **NetBanking** mock gateway simulation, guards delayed cleanup by `holdId` + ETag, records `REFUND_OBLIGATION` if captured post-expiry, and deduplicates settlements on `gatewayEventId`.
 * **Live Availability Outbox & Catch-Up:** Durable `INVENTORY_EVENT` outbox written atomically inside `TransactionalBatch`, SSE streams (`/stream`), and `/changes?sinceVersion=V` recovery.
 
 ### Design-Only Examples (Not Built in This Quantity-Based Repo)
-The following scenarios from Section 4 / numbered-seat examples in the specification are **architectural design examples only** (no numbered seat-map entity or online payment gateway exists in the current codebase):
+The following scenarios from Section 4 / numbered-seat examples in the specification are **architectural design examples only** (the payment gateway above is an intentional client/sandbox payment simulation paired with real durable Cosmos DB hold & refund state, while numbered seat maps and offline venue gate scanning are out of scope):
 * **Numbered Seat Maps (`F8`, `F7–F9`):** Would extend `events_bookings` (partition `/eventId`) with durable `SEAT_ALLOC` documents (`id = seat_${showId}_${seatLabel}`) created/replaced in consistent sorted order inside a single `TransactionalBatch` alongside `BOOKING` and `INVENTORY_EVENT`.
-* **Payment Holds, Expiry Cleanup & Provider Webhooks (Scenarios 23–26):** Would persist short-lived `HOLD` documents (`holdId`, `owner`, `expiresAt`, `seatIds`/`tickets`) in `events_bookings`; cleanup timers check matching `holdId` + ETag so an expired timer never clears a newer buyer's hold; payment webhooks deduplicate on provider event ID and persist a `REFUND_OBLIGATION` outbox record if captured after hold expiry.
 * **Async Ticket Email Delivery, Counter Sync, Surge Queue & Gate QR Scanning (Scenarios 27–30):** Booking confirmation commits before queuing a `DELIVERY_JOB` outbox item; external box-office channels route through the same Cosmos `TransactionalBatch` authority; per-event token-bucket queue bounds concurrent checkout load; individual ticket admission records (`ADMISSION_${id}`) transition atomically from `issued` → `redeemed` on first online scan.
 
 ---
@@ -57,11 +58,16 @@ The following scenarios from Section 4 / numbered-seat examples in the specifica
 | `GET` | `/api/events/:id/stream` | Authenticated | SSE stream of committed public updates for a single event |
 | `GET` | `/api/events/:id/changes` | Authenticated | Catch-up ordered inventory changes (`?sinceVersion=V`) |
 | `GET` | `/api/events/:id` | Authenticated | Get active event details (`version`, `metadataVersion`, `scheduleRevision`, `venueTimeZone`) |
+| `POST` | `/api/events/sync-live` | Admin | Import real upcoming conferences (Confs.tech), sports (ESPN), and verified seasonal schedules |
 | `POST` | `/api/events` | Admin | Create a new event (enforces unique `eventCode`) |
 | `PUT` | `/api/events/:id` | Admin | Update metadata/schedule safely (supports `expectedMetadataVersion`, preserves live `seatsAvailable`) |
 | `DELETE` | `/api/events/:id` | Admin | Delete if unbooked; archive (`status: 'archived'`) if bookings exist |
 | `POST` | `/api/events/:id/add-seats` | Admin | Add whole-number seats (`{ "seats": 50 }`, optional `requestKey` / `Idempotency-Key`) |
-| `POST` | `/api/events/:id/book` | Authenticated | Book tickets atomically (`{ "tickets": 2 }`, optional `requestKey`, `expectedPrice`, `expectedScheduleRevision`) |
+| `POST` | `/api/events/:id/holds` | Authenticated | Lock 5-minute checkout hold (`redirectPath: "/pay/:holdId"`) and reserve seats atomically |
+| `GET` | `/api/holds/:id` | Authenticated | Fetch owner checkout hold status and expiry timer |
+| `POST` | `/api/holds/:id/release` | Authenticated | Release an active hold cleanly and restore seats |
+| `POST` | `/api/payments/gateway/complete` | Authenticated | Settle Card/UPI/NetBanking payment (`captured`/`failed`), deduplicated per `gatewayEventId` |
+| `POST` | `/api/events/:id/book` | Authenticated | Direct express booking (`{ "tickets": 2 }`, optional `requestKey`, `expectedPrice`, `expectedScheduleRevision`) |
 | `GET` | `/api/bookings/me` | Authenticated | List own bookings, or recover a specific booking via `?requestKey=...` |
 | `POST` | `/api/bookings/:id/cancel` | Authenticated | Cancel own booking before event starts and restore seats atomically |
 
@@ -97,7 +103,7 @@ $env:XDG_CONFIG_HOME="D:\incubyte project\.devcache\xdg-config"
 ```powershell
 cd backend
 npm install
-npm run seed    # Creates admin@stagepass.dev, user@stagepass.dev, and 4 sample events
+npm run seed    # Ensures admin@stagepass.dev, user@stagepass.dev, and syncs live conferences & events
 npm run dev     # Starts API server on http://localhost:5000
 ```
 
@@ -137,9 +143,9 @@ npm run test:coverage
 node tests/e2e/threeBrowserProof.mjs
 ```
 
-* **Backend Automated Suite:** **7 / 7 test files, 71 / 71 tests passing**, **81.65% overall line coverage** (**97.21%** in `src/application/`).
-* **Frontend Automated Suite:** **2 / 2 test files, 9 / 9 tests passing**, **81.74% overall line coverage** (**89.78%** in `src/components/`).
-* **3-Browser Live Chrome E2E (`threeBrowserProof.mjs`):** Verified Rahul booking the last ticket (`E2E-81013`), Passive Viewer redrawing to `Sold Out` automatically via SSE (`515 ms`), and Meera's stale tab receiving `409` `"This event has sold out."` (`392 ms` round-trip against live Azure Cosmos DB).
+* **Backend Automated Suite:** **10 / 10 test files, 75 / 75 tests passing**, **73.49% overall line coverage** (**91.97%** in `src/application/`).
+* **Frontend Automated Suite:** **2 / 2 test files, 10 / 10 tests passing**, **79.22% overall line coverage** (**85.35%** in `src/components/`).
+* **3-Browser Live Chrome E2E (`threeBrowserProof.mjs`):** Verified Rahul acquiring an escrow hold (`E2E-69841`) and redirecting to `/pay/:holdId`, Passive Viewer redrawing to `Sold Out` automatically via SSE (`805 ms`), Meera's stale tab receiving `409` `"This event has sold out."` (`377 ms` round-trip against live Azure Cosmos DB), and Rahul completing simulated UPI settlement.
 * **Live Azure Cosmos DB Benchmark (`stagepass-cosmos-2612`, Central India, `400 RU/s` shared):**
   * **20 x 1-seat contention races:** **20 wins, 20 conflicts, 0 errors**; conflict latency `p50 = 207.44 ms`, `p95 = 345.08 ms` (`5/20` missed `250 ms` over home-broadband-to-Central-India RTT); SSE broadcast `p50 = 51.69 ms`, `p95 = 112.38 ms` (`0/20` missed `500 ms`).
   * **50 concurrent 1-ticket requests for 10 tickets:** **10 confirmations (`201`), 40 sold-out conflicts (`409`), 0 errors, `0` seats left** (`p50 = 1650.27 ms`, `p95 = 2126.19 ms`).
@@ -160,6 +166,9 @@ node tests/e2e/threeBrowserProof.mjs
 
 ### Stale Screen Conflict Resolution
 ![Stale Screen Conflict Modal](docs/screenshots/04-stale-conflict.png)
+
+### Mock Payment Gateway (UPI / Card / Hold Timer)
+![StagePass Pay UPI & Card Gateway](docs/screenshots/07-payment-gateway.png)
 
 ### My Bookings Receipts & Cancellation
 ![My Bookings Receipts](docs/screenshots/05-my-bookings.png)

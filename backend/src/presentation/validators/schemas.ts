@@ -37,6 +37,7 @@ export const createEventSchema = z.object({
   dateTime: z.string(),
   ticketPrice: z.number(),
   seatsAvailable: z.number(),
+  sourceUrl: z.string().optional(),
 });
 
 export const updateEventSchema = createEventSchema.partial().extend({
@@ -54,6 +55,20 @@ export const bookTicketsSchema = z.object({
   requestKey: z.string().optional(),
   expectedPrice: z.number().optional(),
   expectedScheduleRevision: z.number().optional(),
+});
+
+export const createHoldSchema = z.object({
+  tickets: z.number(),
+  expectedPrice: z.number().optional(),
+  expectedScheduleRevision: z.number().optional(),
+});
+
+export const completeGatewaySchema = z.object({
+  holdId: z.string().min(1),
+  method: z.enum(['card', 'upi', 'netbanking']),
+  instrumentLabel: z.string().min(1),
+  outcome: z.enum(['captured', 'failed']),
+  gatewayEventId: z.string().optional(),
 });
 
 export const searchEventsQuerySchema = z.object({

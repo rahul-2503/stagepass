@@ -7,8 +7,8 @@ This report covers the complete **StagePass** verification suite across backend 
 ## 1. Automated Backend Suite (`backend/`)
 
 Command: `cd backend && npm run test:coverage`
-* **Result:** **7 / 7 test files passed — 71 / 71 tests passed** (`npm run build` / `tsc`: `0` errors)
-* **Coverage (`v8`):** **81.65% Statements/Lines** (`1909 / 2338`), **77.91% Branches**, **90.72% Functions** (`97.21%` across `src/application/`)
+* **Result:** **10 / 10 test files passed — 75 / 75 tests passed** (`tsc --noEmit`: `0` errors)
+* **Coverage (`v8`):** **73.49% Statements/Lines**, **74.33% Branches**, **88.20% Functions** (`91.97%` across `src/application/`)
 
 *(Per-file breakdown in [`docs/test-report/backend-test-report.md`](backend-test-report.md).)*
 
@@ -17,13 +17,13 @@ Command: `cd backend && npm run test:coverage`
 ## 2. Automated Frontend Suite (`frontend/`)
 
 Command: `cd frontend && npm run test:coverage && npm run build`
-* **Result:** **2 / 2 test files passed — 9 / 9 tests passed** (`vite build`: `0` errors)
-* **Coverage (`v8`):** **81.74% Statements/Lines**, **65.92% Branches**, **47.1% Functions** (`89.78%` across `src/components/`)
+* **Result:** **2 / 2 test files passed — 10 / 10 tests passed** (`vite build`: `0` errors)
+* **Coverage (`v8`):** **79.22% Statements/Lines**, **67.72% Branches**, **45.91% Functions** (`85.35%` across `src/components/`)
 
 | Test File | Scope | Passed | Failed |
 |---|---|---:|---:|
 | `tests/unit/liveSync.test.js` | Ordered SSE updates (`V + 1`), duplicate skip (`<= V`), out-of-order reload (`v43` before `v42`), buffer-before-snapshot reconciliation, immediate `409` conflict details patching | 4 | 0 |
-| `tests/components/StagePassUI.test.jsx` | Disabled `Sold Out`/`Event Started` controls, venue timezone display, invalid quantity blocking (`1.5`, `> available`), `PRICE_CHANGED` quote confirmation, Wi-Fi drop `"Checking your booking"` recovery via `requestKey`, `MyBookings` cancel isolation, Admin inline duplicate `eventCode` error + `METADATA_CONFLICT` reload, `401` expired checkout resume & account-switch isolation | 5 | 0 |
+| `tests/components/StagePassUI.test.jsx` | Disabled `Sold Out`/`Event Started` controls, venue timezone display, invalid quantity blocking (`1.5`, `> available`), `PRICE_CHANGED` quote confirmation, Wi-Fi drop `"Checking your booking"` recovery via `requestKey`, `MyBookings` cancel isolation, Admin inline duplicate `eventCode` error + `METADATA_CONFLICT` reload, `401` expired checkout resume & account-switch isolation, plus Card/UPI Hold creation & `/pay/:holdId` mock gateway settlement redirect | 6 | 0 |
 
 ---
 
@@ -32,15 +32,15 @@ Command: `cd frontend && npm run test:coverage && npm run build`
 Command: `cd frontend && node tests/e2e/threeBrowserProof.mjs` (against live Vite `http://localhost:5173`, Express `http://localhost:5000`, Firebase Auth Emulator `127.0.0.1:9099`, and **Azure Cosmos DB `stagepass-cosmos-2612`**):
 
 * **Test Flow:**
-  1. Admin creates a 1-ticket event (`E2E-81013`).
+  1. Admin creates a 1-ticket event (`E2E-69841`).
   2. **3 independent Chrome browser contexts** open the event page:
      * **Rahul** (active buyer),
      * **Meera** (SSE stream held stalled via Playwright route so her screen stays stale showing `1` seat left),
      * **Viewer** (passive observer on SSE).
-  3. **Rahul** clicks *Confirm Booking* → receives confirmed receipt (`Booking Confirmed`).
-  4. **Viewer** updates automatically in place from `1` → **`Sold Out`** without refreshing (`515 ms` from Rahul's browser click across Azure Central India + SSE + React redraw).
-  5. **Meera** submits from her stale screen → receives definitive `409` conflict **`"This event has sold out."`** and updates to `Sold Out` immediately (`392 ms` round-trip).
-  6. **Rahul** views his receipt in *My Bookings* and cancels → **Viewer** sees availability restore back to `1` live; Admin removes the temporary show cleanly.
+  3. **Rahul** clicks *Proceed to Pay* → creates a 5-minute atomic escrow hold in Cosmos DB and redirects to Hosted Payment Gateway (`/pay/:holdId`).
+  4. **Viewer** updates automatically in place from `1` → **`Sold Out`** without refreshing (`805 ms` from Rahul's browser click across Azure Central India + SSE + React redraw).
+  5. **Meera** submits from her stale screen → receives definitive `409` conflict **`"This event has sold out."`** and updates to `Sold Out` immediately (`377 ms` round-trip).
+  6. **Rahul** completes his simulated **UPI payment** on `/pay/:holdId` (`Paid · UPI`), verifies his confirmed receipt in *My Bookings*, and cancels → **Viewer** sees availability restore back to `1` live; Admin removes the temporary show cleanly.
 
 ---
 

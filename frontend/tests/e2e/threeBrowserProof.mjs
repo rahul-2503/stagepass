@@ -115,9 +115,10 @@ async function run() {
       .click();
     await rahulPage.waitForSelector('[role="dialog"]');
 
+    // Rahul locks the 1 ticket via payment hold -> redirects to StagePass Pay UPI/Card Gateway!
     const tClick = performance.now();
     await Promise.all([
-      rahulPage.click('[role="dialog"] button:has-text("Confirm Booking")'),
+      rahulPage.click('[role="dialog"] button:has-text("Proceed to Pay")'),
       viewerPage.waitForFunction(
         (id) => {
           const el = document.querySelector(`[data-testid="seats-count-${id}"]`);
@@ -128,7 +129,11 @@ async function run() {
       ),
     ]);
     const viewerRedrawMs = Math.round(performance.now() - tClick);
-    await rahulPage.waitForSelector('text=Booking Confirmed');
+    await rahulPage.waitForSelector('text=StagePass Pay');
+    await rahulPage.screenshot({
+      path: path.join(SCREENSHOT_DIR, '07-payment-gateway.png'),
+      fullPage: false,
+    });
 
     // Capture Passive Viewer's auto-updated screen (no page refresh!)
     await viewerPage.locator(`[data-testid="event-card-${raceEventId}"]`).scrollIntoViewIfNeeded();
@@ -137,11 +142,15 @@ async function run() {
       fullPage: false,
     });
 
-    // Now Meera clicks Confirm on her STALE screen (still thinks 1 seat is left!)
+    // Now Meera clicks Proceed to Pay on her STALE screen (still thinks 1 seat is left!)
     const tMeera = performance.now();
-    await meeraPage.click('[role="dialog"] button:has-text("Confirm Booking")');
+    await meeraPage.click('[role="dialog"] button:has-text("Proceed to Pay")');
     await meeraPage.waitForSelector('[role="dialog"] >> text=This event has sold out.');
     const meeraConflictMs = Math.round(performance.now() - tMeera);
+
+    // Rahul approves UPI payment inside the Mock Payment Gateway -> Confirmed receipt!
+    await rahulPage.click('button:has-text("Pay ₹")');
+    await rahulPage.waitForSelector('text=Booking Confirmed');
 
     // Verify Meera's modal & card immediately flipped to Sold Out
     const modalSeatsText = await meeraPage.textContent('[data-testid="modal-seats-left"]');
@@ -194,6 +203,7 @@ async function run() {
             '04-stale-conflict.png',
             '05-my-bookings.png',
             '06-admin-studio.png',
+            '07-payment-gateway.png',
           ],
         },
         null,
