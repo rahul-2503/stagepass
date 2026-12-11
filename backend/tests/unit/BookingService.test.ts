@@ -4,8 +4,9 @@ import { IEventReader } from '../../src/domain/ports/IEventRepository';
 import { IBookingRepository } from '../../src/domain/ports/IBookingRepository';
 import { IClock } from '../../src/domain/ports/IClock';
 import { Event } from '../../src/domain/entities/Event';
-import { Booking } from '../../src/domain/entities/Booking';
+import { Booking, BookingIntent } from '../../src/domain/entities/Booking';
 import {
+  ConcurrencyRetryError,
   ConflictError,
   ForbiddenError,
   NotFoundError,
@@ -16,6 +17,7 @@ describe('BookingService', () => {
   let currentNow: Date;
   let events: Map<string, Event>;
   let bookings: Map<string, Booking>;
+  let intents: Map<string, BookingIntent>;
   let eventReader: IEventReader;
   let bookingRepo: IBookingRepository;
   let clock: IClock;
@@ -25,16 +27,22 @@ describe('BookingService', () => {
     currentNow = new Date('2026-12-11T10:00:00.000Z');
     events = new Map<string, Event>();
     bookings = new Map<string, Booking>();
+    intents = new Map<string, BookingIntent>();
 
     events.set('evt-upcoming', {
       id: 'evt-upcoming',
       eventCode: 'CON-100',
       name: 'Coldplay World Tour',
       venue: 'DY Patil Stadium',
+      venueTimeZone: 'Asia/Kolkata',
       category: 'concert',
       dateTime: '2026-12-20T18:00:00.000Z',
       ticketPrice: 2499.5,
       seatsAvailable: 10,
+      version: 1,
+      metadataVersion: 1,
+      scheduleRevision: 1,
+      status: 'active',
       createdAt: '2026-12-01T10:00:00.000Z',
       updatedAt: '2026-12-01T10:00:00.000Z',
       etag: 'etag-1',
@@ -45,10 +53,15 @@ describe('BookingService', () => {
       eventCode: 'CON-001',
       name: 'Past Gig',
       venue: 'Old Club',
+      venueTimeZone: 'Asia/Kolkata',
       category: 'concert',
       dateTime: '2026-12-11T09:59:59.000Z',
       ticketPrice: 500,
       seatsAvailable: 25,
+      version: 1,
+      metadataVersion: 1,
+      scheduleRevision: 1,
+      status: 'active',
       createdAt: '2026-12-01T10:00:00.000Z',
       updatedAt: '2026-12-01T10:00:00.000Z',
       etag: 'etag-past',
@@ -56,6 +69,10 @@ describe('BookingService', () => {
 
     eventReader = {
       findById: vi.fn(async (id: string) => {
+        const e = events.get(id);
+        return e && e.status !== 'archived' ? { ...e } : null;
+      }),
+      findByIdIncludingArchived: vi.fn(async (id: string) => {
         const e = events.get(id);
         return e ? { ...e } : null;
       }),
@@ -73,9 +90,26 @@ describe('BookingService', () => {
           .filter((b) => b.userId === userId)
           .sort((a, b) => new Date(b.bookedAt).getTime() - new Date(a.bookedAt).getTime())
       ),
-      createBookingAndDecrementSeats: vi.fn(async (booking: Booking, updatedEvent: Event) => {
+      findByRequestKey: vi.fn(async (userId: string, requestKey: string) => {
+        const intent = intents.get(`${userId}:${requestKey}`);
+        return intent ? { ...intent, booking: { ...intent.booking } } : null;
+      }),
+      createBookingAndDecrementSeats: vi.fn(async (booking: Booking, updatedEvent: Event, options) => {
         events.set(updatedEvent.id, { ...updatedEvent });
         bookings.set(booking.id, { ...booking });
+        if (options?.requestKey) {
+          intents.set(`${booking.userId}:${options.requestKey}`, {
+            id: `idem:${booking.userId}:${options.requestKey}`,
+            userId: booking.userId,
+            eventId: booking.eventId,
+            requestKey: options.requestKey,
+            tickets: booking.tickets,
+            expectedPrice: options.expectedPrice,
+            expectedScheduleRevision: options.expectedScheduleRevision,
+            booking: { ...booking },
+            createdAt: booking.bookedAt,
+          });
+        }
         return { ...booking };
       }),
       cancelBookingAndRestoreSeats: vi.fn(async (cancelledBooking: Booking, updatedEvent: Event) => {
@@ -157,6 +191,136 @@ describe('BookingService', () => {
         bookingService.bookTickets('user-1', 'unknown-event', 1)
       ).rejects.toThrow(NotFoundError);
     });
+
+    it('returns clear sold-out and exact-remaining conflict messages with live details', async () => {
+      const evt = events.get('evt-upcoming')!;
+      events.set('evt-upcoming', { ...evt, seatsAvailable: 3, version: 4 });
+
+      await expect(
+        bookingService.bookTickets('user-1', 'evt-upcoming', 4)
+      ).rejects.toMatchObject({
+        message: 'Only 3 tickets are available',
+        details: expect.objectContaining({
+          reason: 'INSUFFICIENT_SEATS',
+          seatsAvailable: 3,
+          currentVersion: 4,
+        }),
+      });
+
+      events.set('evt-upcoming', { ...evt, seatsAvailable: 1, version: 5 });
+      await expect(
+        bookingService.bookTickets('user-1', 'evt-upcoming', 2)
+      ).rejects.toMatchObject({
+        message: 'Only 1 ticket is left',
+        details: expect.objectContaining({
+          reason: 'INSUFFICIENT_SEATS',
+          seatsAvailable: 1,
+          currentVersion: 5,
+        }),
+      });
+
+      events.set('evt-upcoming', { ...evt, seatsAvailable: 0, version: 6 });
+      await expect(
+        bookingService.bookTickets('user-1', 'evt-upcoming', 1)
+      ).rejects.toMatchObject({
+        message: 'This event has sold out.',
+        details: expect.objectContaining({
+          reason: 'SOLD_OUT',
+          seatsAvailable: 0,
+          currentVersion: 6,
+        }),
+      });
+    });
+
+    it('retries optimistic contention so two 1-ticket buyers both succeed when 2 tickets fit', async () => {
+      const evt = events.get('evt-upcoming')!;
+      events.set('evt-upcoming', { ...evt, seatsAvailable: 2, version: 1 });
+
+      let firstCall = true;
+      vi.mocked(bookingRepo.createBookingAndDecrementSeats).mockImplementationOnce(async () => {
+        if (firstCall) {
+          firstCall = false;
+          // Another buyer grabbed 1 ticket concurrently, leaving 1 available
+          const cur = events.get('evt-upcoming')!;
+          events.set('evt-upcoming', { ...cur, seatsAvailable: 1, version: 2, etag: 'etag-2' });
+          throw new ConcurrencyRetryError();
+        }
+        throw new Error('Unexpected');
+      });
+
+      const booking = await bookingService.bookTickets('user-2', 'evt-upcoming', 1);
+      expect(booking.status).toBe('confirmed');
+      expect(events.get('evt-upcoming')?.seatsAvailable).toBe(0);
+      expect(events.get('evt-upcoming')?.version).toBe(3);
+    });
+
+    it('replays identical idempotent requestKey even after sellout, rejects mismatched parameters, and scopes recovery per user', async () => {
+      const evt = events.get('evt-upcoming')!;
+      events.set('evt-upcoming', { ...evt, seatsAvailable: 1, version: 1 });
+
+      const first = await bookingService.bookTickets('user-1', 'evt-upcoming', 1, {
+        requestKey: 'intent-abc',
+      });
+      expect(events.get('evt-upcoming')?.seatsAvailable).toBe(0);
+
+      // Replaying the same requestKey after the show sold out returns the existing receipt
+      const replay = await bookingService.bookTickets('user-1', 'evt-upcoming', 1, {
+        requestKey: 'intent-abc',
+      });
+      expect(replay.id).toBe(first.id);
+      expect(events.get('evt-upcoming')?.seatsAvailable).toBe(0);
+
+      // Reusing same requestKey with changed ticket count fails
+      await expect(
+        bookingService.bookTickets('user-1', 'evt-upcoming', 2, {
+          requestKey: 'intent-abc',
+        })
+      ).rejects.toThrow(ConflictError);
+
+      // Same user can recover via getBookingByRequestKey; a different user cannot see it
+      expect((await bookingService.getBookingByRequestKey('user-1', 'intent-abc'))?.id).toBe(first.id);
+      expect(await bookingService.getBookingByRequestKey('user-2', 'intent-abc')).toBeNull();
+    });
+
+    it('rejects stale expectedPrice and stale expectedScheduleRevision without consuming seats', async () => {
+      await expect(
+        bookingService.bookTickets('user-1', 'evt-upcoming', 2, {
+          expectedPrice: 1500,
+        })
+      ).rejects.toMatchObject({
+        details: expect.objectContaining({
+          reason: 'PRICE_CHANGED',
+          currentPrice: 2499.5,
+        }),
+      });
+
+      await expect(
+        bookingService.bookTickets('user-1', 'evt-upcoming', 2, {
+          expectedScheduleRevision: 99,
+        })
+      ).rejects.toMatchObject({
+        details: expect.objectContaining({
+          reason: 'SCHEDULE_CHANGED',
+          scheduleRevision: 1,
+        }),
+      });
+
+      expect(events.get('evt-upcoming')?.seatsAvailable).toBe(10);
+    });
+
+    it('checks server time after contention wait and rejects if event started mid-retry', async () => {
+      vi.mocked(bookingRepo.createBookingAndDecrementSeats).mockImplementationOnce(async () => {
+        // Advance clock across event start time during contention
+        currentNow = new Date('2026-12-20T18:00:00.000Z');
+        throw new ConcurrencyRetryError();
+      });
+
+      await expect(
+        bookingService.bookTickets('user-1', 'evt-upcoming', 1)
+      ).rejects.toThrow(ValidationError);
+
+      expect(events.get('evt-upcoming')?.seatsAvailable).toBe(10);
+    });
   });
 
   describe('getMyBookings', () => {
@@ -203,8 +367,22 @@ describe('BookingService', () => {
 
       await expect(
         bookingService.cancelBooking('user-1', booking.id)
-      ).rejects.toThrow(ConflictError);
+      ).rejects.toThrow('This booking has already been cancelled.');
 
+      expect(events.get('evt-upcoming')?.seatsAvailable).toBe(10);
+    });
+
+    it('permits owner cancellation before start even when the event listing was archived', async () => {
+      const booking = await bookingService.bookTickets('user-1', 'evt-upcoming', 2);
+      const evt = events.get('evt-upcoming')!;
+      events.set('evt-upcoming', {
+        ...evt,
+        status: 'archived',
+        archivedAt: currentNow.toISOString(),
+      });
+
+      const cancelled = await bookingService.cancelBooking('user-1', booking.id);
+      expect(cancelled.status).toBe('cancelled');
       expect(events.get('evt-upcoming')?.seatsAvailable).toBe(10);
     });
 

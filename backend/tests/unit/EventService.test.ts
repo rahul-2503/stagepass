@@ -468,5 +468,55 @@ describe('EventService', () => {
       await expect(eventService.addSeats('evt-1', -5)).rejects.toThrow(ValidationError);
       await expect(eventService.addSeats('evt-1', 2.5)).rejects.toThrow(ValidationError);
     });
+
+    it('protects addSeats against duplicate retries with requestKey and concurrent sales', async () => {
+      const seatIntents = new Map<string, { seatsAdded: number; event: Event }>();
+      let firstCollision = true;
+
+      eventRepo.findSeatAdditionByRequestKey = vi.fn(
+        async (actorId: string, eventId: string, requestKey: string) =>
+          seatIntents.get(`${actorId}:${eventId}:${requestKey}`) ?? null
+      );
+      eventRepo.updateSeats = vi.fn(async (event: Event, opts) => {
+        if (firstCollision) {
+          firstCollision = false;
+          // Simulate a customer buying 2 tickets concurrently before retry reads fresh state
+          const cur = events.get(event.id)!;
+          events.set(event.id, { ...cur, seatsAvailable: cur.seatsAvailable - 2, version: 2 });
+          const { ConcurrencyRetryError } = await import('../../src/domain/errors/DomainError');
+          throw new ConcurrencyRetryError();
+        }
+        events.set(event.id, event);
+        if (opts?.requestKey && opts.actorId && opts.addedSeats !== undefined) {
+          seatIntents.set(`${opts.actorId}:${event.id}:${opts.requestKey}`, {
+            seatsAdded: opts.addedSeats,
+            event,
+          });
+        }
+        return event;
+      });
+
+      const first = await eventService.addSeats('evt-1', 50, {
+        actorId: 'admin-1',
+        requestKey: 'seat-req-1',
+      });
+      // Initial 50 - 2 sold concurrently + 50 added = 98
+      expect(first.seatsAvailable).toBe(98);
+
+      // Replay with same key returns same state without adding another 50
+      const replay = await eventService.addSeats('evt-1', 50, {
+        actorId: 'admin-1',
+        requestKey: 'seat-req-1',
+      });
+      expect(replay.seatsAvailable).toBe(98);
+
+      // Reusing same key with different seat count fails
+      await expect(
+        eventService.addSeats('evt-1', 25, {
+          actorId: 'admin-1',
+          requestKey: 'seat-req-1',
+        })
+      ).rejects.toThrow(ConflictError);
+    });
   });
 });
