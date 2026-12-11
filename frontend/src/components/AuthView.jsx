@@ -229,14 +229,14 @@ export function AuthView({ onAuthSuccess, resumeNotice }) {
                 onClick={() => fillDemo('user@stagepass.dev', 'User@1234')}
                 className="rounded-full border border-[#EAE4DA] bg-[#F7F4EF] px-3.5 py-1.5 text-xs font-semibold text-[#171717] transition hover:border-[#171717]"
               >
-                Attendee (`user@stagepass.dev`)
+                Attendee (user@stagepass.dev)
               </button>
               <button
                 type="button"
                 onClick={() => fillDemo('admin@stagepass.dev', 'Admin@1234')}
                 className="rounded-full border border-[#EAE4DA] bg-[#F7F4EF] px-3.5 py-1.5 text-xs font-semibold text-[#171717] transition hover:border-[#171717]"
               >
-                Admin (`admin@stagepass.dev`)
+                Admin (admin@stagepass.dev)
               </button>
             </div>
           </div>

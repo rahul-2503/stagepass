@@ -1,36 +1,27 @@
 # StagePass — Event Ticket Booking System
 
-StagePass is an Event Ticket Booking System built for the **TDD Kata: Event Ticket Booking System** and hardened for real-world concurrent ticket sales, failure recovery, and live availability streaming. It follows **Test-Driven Development (Red-Green-Refactor)**, **SOLID** architecture, and strict separation between domain logic, application services, persistence adapters, and HTTP/SSE transport.
-
-> **Current Workspace Status:** The **Backend REST & SSE API**, **Azure Cosmos DB + Firebase Auth integration**, **concurrency/failure-recovery proofs**, and **automated test suite (`71/71` passing)** are complete and verified live. The **React + Tailwind frontend SPA** and UI **screenshots** are intentionally deferred (not implemented yet per user instruction).
+StagePass is a full-stack Event Ticket Booking System built for the **TDD Kata: Event Ticket Booking System** and hardened for real-world concurrent ticket sales, failure recovery, and live multi-browser availability synchronization. It follows **Test-Driven Development (Red-Green-Refactor)**, **SOLID** architecture, and clean separation between domain logic, application services, persistence adapters, and React UI.
 
 ---
 
 ## Architecture & Tech Stack
 
 ### Backend (`backend/`)
-* **Runtime & Framework:** Node.js, TypeScript, Express, Zod
+* **Runtime & Framework:** Node.js (`v22.19.0`), TypeScript, Express, Zod
 * **Database:** Azure Cosmos DB (NoSQL API via `@azure/cosmos`)
   * `users` container (partition key `/id`)
-  * `events_bookings` container (partition key `/eventId`) storing `EVENT`, `BOOKING`, `BOOKING_INTENT`, `SEAT_ADD_INTENT`, and `INVENTORY_EVENT` (transactional outbox) documents in the same logical partition so inventory changes, receipts, idempotency keys, and outbox events commit **atomically via Cosmos DB `TransactionalBatch` + ETag (`IfMatch`)**
+  * `events_bookings` container (partition key `/eventId`) storing `EVENT`, `BOOKING`, `BOOKING_INTENT`, `SEAT_ADD_INTENT`, and `INVENTORY_EVENT` (transactional outbox) documents in the same logical partition so inventory updates, receipts, idempotency keys, and outbox events commit **atomically via Cosmos DB `TransactionalBatch` + ETag (`IfMatch`)**
   * `event_codes` container (partition key `/id`) enforcing global case-insensitive `eventCode` uniqueness across concurrent admins
 * **Live Availability:** Server-Sent Events (`GET /api/events/stream`, `GET /api/events/:id/stream`) + ordered catch-up (`GET /api/events/:id/changes?sinceVersion=V`) backed by `LiveAvailabilityHub` and `OutboxDispatcher` (public-only payload; zero PII)
 * **Authentication & RBAC:** Firebase Authentication (`firebase-admin` + Identity Toolkit REST API) issuing JWT ID tokens with custom `role` claims (`user` | `admin`), supporting both cloud Firebase projects and the local **Firebase Auth Emulator**
 * **Testing:** Vitest, Supertest, V8 Coverage
 
-### Layered Structure (`backend/src/`)
-```text
-backend/src/
-├── domain/          # Pure entities (User, Event, Booking, InventoryChangeEvent), typed DomainErrors, port interfaces
-├── application/     # AuthService, EventService, BookingService, retryOnConcurrency, validation & outbox helpers
-├── infrastructure/  # Cosmos DB repositories, CosmosInventoryOutbox, LiveAvailabilityHub, FirebaseAuthAdapter, SystemClock
-├── presentation/    # Express routes, controllers, JWT/RBAC middleware, Zod schemas, errorHandler
-├── config/          # Environment loader (env.ts)
-├── scripts/         # Database seeder (seed.ts) & live contention benchmark (benchmarkContention.ts)
-├── container.ts     # Dependency injection composition root
-├── app.ts           # Express app factory
-└── server.ts        # HTTP/SSE entrypoint
-```
+### Frontend (`frontend/`)
+* **Stack:** HTML5, CSS3, Tailwind CSS, React (Vite)
+* **Design System:** Clean editorial light palette (sky cerulean hero, vermilion-orange action ribbon & buttons, warm sand canvas, botanical SVG foliage, and interactive ticket-stub checkout previews)
+* **Live Client Sync (`src/hooks/useLiveEvents.js` & `src/utils/liveSync.js`):** Subscribes and buffers SSE updates before loading snapshot `V`, applies ordered deltas (`version === V + 1`), ignores duplicates (`version <= V`), recovers gaps/out-of-order versions (`version > V + 1`) via `/changes`, and catches up automatically on reconnect or waking tabs
+* **Resilient UX:** Stable `requestKey` per purchase intent, dropped-connection `"Checking your booking"` recovery, `401` expired checkout preservation & account-switch isolation, live price/schedule re-confirmation, and Admin metadata conflict reload
+* **Testing:** Vitest, React Testing Library, and 3-browser Chromium Playwright E2E
 
 ---
 
@@ -46,7 +37,7 @@ backend/src/
 * **Live Availability Outbox & Catch-Up:** Durable `INVENTORY_EVENT` outbox written atomically inside `TransactionalBatch`, SSE streams (`/stream`), and `/changes?sinceVersion=V` recovery.
 
 ### Design-Only Examples (Not Built in This Quantity-Based Repo)
-The following scenarios from Section 4 / numbered-seat examples in the real-world specification are **architectural design examples only** (no numbered seat-map entity or online payment gateway exists in the current codebase):
+The following scenarios from Section 4 / numbered-seat examples in the specification are **architectural design examples only** (no numbered seat-map entity or online payment gateway exists in the current codebase):
 * **Numbered Seat Maps (`F8`, `F7–F9`):** Would extend `events_bookings` (partition `/eventId`) with durable `SEAT_ALLOC` documents (`id = seat_${showId}_${seatLabel}`) created/replaced in consistent sorted order inside a single `TransactionalBatch` alongside `BOOKING` and `INVENTORY_EVENT`.
 * **Payment Holds, Expiry Cleanup & Provider Webhooks (Scenarios 23–26):** Would persist short-lived `HOLD` documents (`holdId`, `owner`, `expiresAt`, `seatIds`/`tickets`) in `events_bookings`; cleanup timers check matching `holdId` + ETag so an expired timer never clears a newer buyer's hold; payment webhooks deduplicate on provider event ID and persist a `REFUND_OBLIGATION` outbox record if captured after hold expiry.
 * **Async Ticket Email Delivery, Counter Sync, Surge Queue & Gate QR Scanning (Scenarios 27–30):** Booking confirmation commits before queuing a `DELIVERY_JOB` outbox item; external box-office channels route through the same Cosmos `TransactionalBatch` authority; per-event token-bucket queue bounds concurrent checkout load; individual ticket admission records (`ADMISSION_${id}`) transition atomically from `issued` → `redeemed` on first online scan.
@@ -92,7 +83,7 @@ Copy-Item .env.example .env
 
 Set `COSMOS_ENDPOINT`, `COSMOS_KEY`, `COSMOS_DATABASE=stagepass_db`, `FIREBASE_PROJECT_ID=stagepass-local`, `FIREBASE_WEB_API_KEY=local-emulator-api-key`, `FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099`, and `ADMIN_REGISTRATION_SECRET`.
 
-### 2. Start Firebase Auth Emulator (Local Mode, `D:` Cache Paths)
+### 2. Start Firebase Auth Emulator (Local Mode)
 
 ```powershell
 $env:FIREBASE_EMULATORS_PATH="D:\incubyte project\.devcache\firebase-emulators"
@@ -107,56 +98,86 @@ $env:XDG_CONFIG_HOME="D:\incubyte project\.devcache\xdg-config"
 cd backend
 npm install
 npm run seed    # Creates admin@stagepass.dev, user@stagepass.dev, and 4 sample events
-npm run dev     # Starts development server on http://localhost:5000
-```
-
-Production build:
-
-```powershell
-npm run build
-npm start
+npm run dev     # Starts API server on http://localhost:5000
 ```
 
 Default seeded accounts (`src/scripts/seed.ts`):
 * **Admin:** `admin@stagepass.dev` / `Admin@1234`
 * **Attendee:** `user@stagepass.dev` / `User@1234`
 
-### 4. Frontend Setup
-*Pending — frontend SPA will be added when requested.*
+### 4. Install and Run the Frontend (`frontend/`)
+
+```powershell
+cd frontend
+npm install
+npm run dev     # Starts Vite React SPA on http://localhost:5173 (proxies /api -> localhost:5000)
+```
+
+Production frontend build:
+
+```powershell
+npm run build
+```
 
 ---
 
 ## Testing, Contention Proofs & Benchmark Results
 
 ```powershell
+# Backend tests (71 passing) & live Cosmos DB benchmark
 cd backend
-npm test                                    # Runs 71 unit + integration + concurrency proof tests
-npm run test:coverage                       # Generates V8 coverage report
-npx tsx src/scripts/benchmarkContention.ts  # Runs live 20x race + 50-for-10 benchmark against running API
+npm test
+npm run test:coverage
+npx tsx src/scripts/benchmarkContention.ts
+
+# Frontend unit/component tests (9 passing) & 3-browser live E2E proof
+cd ../frontend
+npm test
+npm run test:coverage
+node tests/e2e/threeBrowserProof.mjs
 ```
 
-* **Automated Test Suite:** **7 / 7 test files, 71 / 71 tests passing**, **81.65% overall line coverage** (**97.21%** across `src/application/`), clean `tsc` build.
+* **Backend Automated Suite:** **7 / 7 test files, 71 / 71 tests passing**, **81.65% overall line coverage** (**97.21%** in `src/application/`).
+* **Frontend Automated Suite:** **2 / 2 test files, 9 / 9 tests passing**, **80.66% overall line coverage** (**89.30%** in `src/components/`).
+* **3-Browser Live Chrome E2E (`threeBrowserProof.mjs`):** Verified Rahul booking the last ticket, Passive Viewer redrawing to `Sold Out` automatically via SSE (`913 ms`), and Meera's stale tab receiving `409` `"This event has sold out."` (`1926 ms` round-trip against live Azure Cosmos DB).
 * **Live Azure Cosmos DB Benchmark (`stagepass-cosmos-2612`, Central India, `400 RU/s` shared):**
   * **20 x 1-seat contention races:** **20 wins, 20 conflicts, 0 errors**; conflict latency `p50 = 207.44 ms`, `p95 = 345.08 ms` (`5/20` missed `250 ms` over home-broadband-to-Central-India RTT); SSE broadcast `p50 = 51.69 ms`, `p95 = 112.38 ms` (`0/20` missed `500 ms`).
-  * **50 concurrent 1-ticket requests for 10 tickets:** **10 confirmations (`201`), 40 sold-out conflicts (`409`), 0 errors, `0` seats remaining** (`p50 = 1650.27 ms`, `p95 = 2126.19 ms`).
-* Full report: **[`docs/test-report/backend-test-report.md`](docs/test-report/backend-test-report.md)**.
+  * **50 concurrent 1-ticket requests for 10 tickets:** **10 confirmations (`201`), 40 sold-out conflicts (`409`), 0 errors, `0` seats left** (`p50 = 1650.27 ms`, `p95 = 2126.19 ms`).
+* Full report: **[`docs/test-report/full-test-report.md`](docs/test-report/full-test-report.md)** (and [`docs/test-report/backend-test-report.md`](docs/test-report/backend-test-report.md)).
 
 ---
 
 ## Screenshots
-*Screenshots will be added once the React + Tailwind frontend UI is implemented.*
+
+### Sign In & Editorial Onboarding
+![StagePass Login](docs/screenshots/01-login.png)
+
+### Upcoming Events Dashboard & Category Strip
+![Upcoming Events Dashboard](docs/screenshots/02-dashboard.png)
+
+### Live Passive Browser Update (No Refresh)
+![Passive Viewer Live Sold Out](docs/screenshots/03-passive-live-update.png)
+
+### Stale Screen Conflict Resolution
+![Stale Screen Conflict Modal](docs/screenshots/04-stale-conflict.png)
+
+### My Bookings Receipts & Cancellation
+![My Bookings Receipts](docs/screenshots/05-my-bookings.png)
+
+### Admin Organizer Studio
+![Admin Organizer Studio](docs/screenshots/06-admin-studio.png)
 
 ---
 
 ## My AI Usage
 
 ### AI Tools Used
-* **Google Antigravity (Gemini)** — Used inside the desktop/IDE workflow for architecture planning, TDD implementation, concurrency/outbox hardening, and live Azure Cosmos DB verification.
+* **Google Antigravity (Gemini)** — Used inside the desktop/IDE workflow for architecture planning, TDD implementation, concurrency/outbox hardening, React/Tailwind UI construction, and live Azure Cosmos DB + 3-browser E2E verification.
 
 ### How I Used AI
 * **Architecture & Concurrency Design:** Designed the layered SOLID ports, Azure Cosmos DB single-partition `events_bookings` schema (`EVENT`, `BOOKING`, `BOOKING_INTENT`, `SEAT_ADD_INTENT`, `INVENTORY_EVENT`), optimistic ETag retry logic, and SSE/outbox catch-up model.
-* **TDD (`Red-Green-Refactor`) Implementation:** Authored failing unit, API integration, and barrier contention tests (`[RED]`) before implementing service rules, Cosmos DB batch repositories, SSE routes, and timezone-aware search (`[GREEN]`), followed by helper extraction (`[REFACTOR]`).
-* **Live Cloud Provisioning & Benchmarking:** Configured the Free Tier Azure Cosmos DB account (`stagepass-cosmos-2612`) and local Firebase Auth Emulator strictly on `D:` drive, ran live end-to-end API/database checks, and executed the reproducible contention and latency benchmark script.
+* **TDD (`Red-Green-Refactor`) Implementation:** Authored failing unit, Supertest integration, barrier contention, and frontend `liveSync` tests (`[RED]`) before implementing service rules, Cosmos DB batch repositories, SSE routes, timezone-aware search, and React components (`[GREEN]`), followed by helper extraction (`[REFACTOR]`).
+* **Frontend Craft & Live Proofs:** Designed bespoke flat-vector SVG editorial illustrations, tactile booking ticket stubs, `useLiveEvents` subscribe-and-buffer stream reconciliation, live Azure Cosmos DB benchmarks, and the 3-browser Chrome E2E verification script.
 
 ### Reflection on AI Impact
-* Using AI accelerated TDD test design around subtle real-world edge cases (e.g., ensuring two 1-ticket buyers both succeed when 2 seats remain instead of failing on the first 412 collision, preserving live seat inventory during concurrent admin metadata edits, scoping idempotency intents per user, and keeping public SSE payloads free of PII), while allowing every claim to be verified directly by automated tests and live Cosmos DB benchmarks.
+* Using AI accelerated TDD test design and full-stack implementation across subtle real-world edge cases (e.g., ensuring two 1-ticket buyers both succeed when 2 seats remain instead of failing on the first 412 collision, preserving live seat inventory during concurrent admin metadata edits, scoping idempotency intents per user, keeping public SSE payloads free of PII, and handling stale-browser conflicts cleanly), while keeping every claim verified by automated tests and live benchmarks.
