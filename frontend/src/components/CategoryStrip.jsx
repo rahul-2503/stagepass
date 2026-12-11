@@ -1,70 +1,42 @@
 import React from 'react';
 import { ArrowRight } from 'lucide-react';
+import { CATEGORY_THEMES } from '../utils/posterThemes';
 
 const CATEGORIES = [
-  {
-    num: '01.',
-    key: 'concert',
-    title: 'Live Concerts',
-    desc: 'Stadium tours, acoustic evenings, and live music nights with instant seat sync.',
-  },
-  {
-    num: '02.',
-    key: 'conference',
-    title: 'Tech Conferences',
-    desc: 'Developer summits, workshops, and keynote passes locked at booking-time price.',
-  },
-  {
-    num: '03.',
-    key: 'sports',
-    title: 'Stadium Sports',
-    desc: 'High-demand matches where simultaneous checkouts resolve accurately in milliseconds.',
-  },
-  {
-    num: '04.',
-    key: 'theatre',
-    title: 'Stage & Theatre',
-    desc: 'Intimate dramas, musicals, and showcases with venue timezone clarity.',
-  },
+  { key: 'concert', num: '01', title: 'Concerts', tagline: 'Arena tours & acoustic nights' },
+  { key: 'conference', num: '02', title: 'Conferences', tagline: 'Tech summits & workshops' },
+  { key: 'sports', num: '03', title: 'Sports', tagline: 'Live stadium showdowns' },
+  { key: 'theatre', num: '04', title: 'Theatre', tagline: 'Modern drama & stage craft' },
 ];
 
 export function CategoryStrip({ activeCategory, onSelectCategory }) {
   return (
-    <section aria-label="Event categories" className="border-y border-[#EAE4DA] bg-white">
-      <div className="mx-auto grid max-w-7xl divide-y divide-[#EAE4DA] sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-4">
+    <section aria-label="Event categories" className="mx-auto max-w-7xl px-4 pt-6 sm:px-6 lg:px-8">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {CATEGORIES.map((cat) => {
+          const theme = CATEGORY_THEMES[cat.key];
           const isSelected = activeCategory.toLowerCase() === cat.key;
           return (
-            <div
+            <button
               key={cat.key}
-              className={`group flex flex-col justify-between p-6 transition ${
-                isSelected ? 'bg-[#F7F4EF]' : 'bg-white hover:bg-[#F7F4EF]/60'
+              type="button"
+              onClick={() => onSelectCategory(isSelected ? '' : cat.key)}
+              className={`group flex items-center justify-between rounded-2xl p-4 text-left transition duration-200 hover:-translate-y-0.5 ${theme.bg} ${theme.text} ${
+                isSelected ? 'ring-4 ring-[#141413] ring-offset-2 ring-offset-[#F4F1EA]' : 'shadow-sm'
               }`}
             >
               <div>
-                <span className="text-xs font-extrabold tracking-wider text-[#EE4D1E]">
-                  {cat.num}
+                <span className={`inline-block rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${theme.accentTag}`}>
+                  {cat.num} · {cat.title}
                 </span>
-                <h3 className="mt-2 text-lg font-bold tracking-tight text-[#171717]">
-                  {cat.title}
-                </h3>
-                <p className="mt-2 text-xs leading-relaxed text-[#5C5B57]">{cat.desc}</p>
+                <p className="font-display mt-2 text-sm font-bold leading-snug sm:text-base">
+                  {cat.tagline}
+                </p>
               </div>
-              <div className="mt-5">
-                <button
-                  type="button"
-                  onClick={() => onSelectCategory(isSelected ? '' : cat.key)}
-                  className={`inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-xs font-bold transition ${
-                    isSelected
-                      ? 'bg-[#171717] text-white'
-                      : 'bg-[#EE4D1E] text-white group-hover:bg-[#D84014]'
-                  }`}
-                >
-                  {isSelected ? 'Showing Category' : 'Explore'}
-                  <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
-                </button>
-              </div>
-            </div>
+              <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition group-hover:translate-x-0.5 ${theme.tagBg}`}>
+                <ArrowRight className="h-4 w-4" />
+              </span>
+            </button>
           );
         })}
       </div>

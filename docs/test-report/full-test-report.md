@@ -18,7 +18,7 @@ Command: `cd backend && npm run test:coverage`
 
 Command: `cd frontend && npm run test:coverage && npm run build`
 * **Result:** **2 / 2 test files passed — 9 / 9 tests passed** (`vite build`: `0` errors)
-* **Coverage (`v8`):** **80.66% Statements/Lines**, **64.35% Branches**, **51.32% Functions** (`89.30%` across `src/components/`)
+* **Coverage (`v8`):** **81.83% Statements/Lines**, **65.44% Branches**, **50.81% Functions** (`89.66%` across `src/components/`)
 
 | Test File | Scope | Passed | Failed |
 |---|---|---:|---:|
@@ -32,14 +32,14 @@ Command: `cd frontend && npm run test:coverage && npm run build`
 Command: `cd frontend && node tests/e2e/threeBrowserProof.mjs` (against live Vite `http://localhost:5173`, Express `http://localhost:5000`, Firebase Auth Emulator `127.0.0.1:9099`, and **Azure Cosmos DB `stagepass-cosmos-2612`**):
 
 * **Test Flow:**
-  1. Admin creates a 1-ticket event (`E2E-33001`).
+  1. Admin creates a 1-ticket event (`E2E-54053`).
   2. **3 independent Chrome browser contexts** open the event page:
      * **Rahul** (active buyer),
      * **Meera** (SSE stream held stalled via Playwright route so her screen stays stale showing `1` seat left),
      * **Viewer** (passive observer on SSE).
   3. **Rahul** clicks *Confirm Booking* → receives confirmed receipt (`Booking Confirmed`).
-  4. **Viewer** updates automatically in place from `1` → **`Sold Out`** without refreshing (`913 ms` from Rahul's browser click across Azure Central India + SSE + React redraw).
-  5. **Meera** submits from her stale screen → receives definitive `409` conflict **`"This event has sold out."`** and updates to `Sold Out` immediately (`1926 ms` round-trip including Azure Central India retry).
+  4. **Viewer** updates automatically in place from `1` → **`Sold Out`** without refreshing (`839 ms` from Rahul's browser click across Azure Central India + SSE + React redraw).
+  5. **Meera** submits from her stale screen → receives definitive `409` conflict **`"This event has sold out."`** and updates to `Sold Out` immediately (`385 ms` round-trip).
   6. **Rahul** views his receipt in *My Bookings* and cancels → **Viewer** sees availability restore back to `1` live; Admin removes the temporary show cleanly.
 
 ---

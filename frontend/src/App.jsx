@@ -3,7 +3,7 @@ import { AdminStudioView } from './components/AdminStudioView';
 import { AuthView } from './components/AuthView';
 import { BookingModal } from './components/BookingModal';
 import { CategoryStrip } from './components/CategoryStrip';
-import { HangingFoliage, HeroStageIllustration } from './components/EditorialIllustrations';
+import { HeroBentoMosaic } from './components/EditorialIllustrations';
 import { EventCard } from './components/EventCard';
 import { MyBookingsView } from './components/MyBookingsView';
 import { Navbar } from './components/Navbar';
@@ -51,7 +51,6 @@ export function App() {
 
   const [bookingModalState, setBookingModalState] = useState(null);
   const [resumeNotice, setResumeNotice] = useState(loadPendingCheckout);
-  const [heroOffset, setHeroOffset] = useState({ x: 0, y: 0 });
 
   const authRef = useRef(auth);
   const modalRef = useRef(bookingModalState);
@@ -127,7 +126,7 @@ export function App() {
           });
         }
       } catch {
-        // Event no longer active; user remains safely on dashboard
+        // Event no longer active
       }
     }
   };
@@ -144,7 +143,7 @@ export function App() {
     : null;
 
   return (
-    <div className="min-h-screen bg-[#F7F4EF] text-[#171717]">
+    <div className="min-h-screen bg-[#F4F1EA] text-[#141413]">
       <Navbar
         user={auth?.user ?? null}
         activeTab={activeTab}
@@ -161,39 +160,34 @@ export function App() {
         <main>
           {activeTab === 'events' && (
             <>
-              {/* Editorial Sky Hero with Parallax Foliage & Venue Illustration */}
-              <section
-                onMouseMove={(e) => {
-                  const rect = e.currentTarget.getBoundingClientRect();
-                  const x = (e.clientX - rect.left) / rect.width - 0.5;
-                  const y = (e.clientY - rect.top) / rect.height - 0.5;
-                  setHeroOffset({ x, y });
-                }}
-                onMouseLeave={() => setHeroOffset({ x: 0, y: 0 })}
-                className="relative overflow-hidden bg-gradient-to-b from-[#1E88C7] via-[#2793D1] to-[#68B7E2] text-white"
-              >
-                <HangingFoliage className="animate-leaf-sway absolute -top-2 left-4 hidden h-40 w-32 md:block" />
-                <HangingFoliage
-                  flip
-                  className="animate-leaf-sway-slow absolute -top-3 right-6 hidden h-44 w-36 lg:block"
-                />
-
-                <div className="mx-auto grid max-w-7xl items-center gap-8 px-4 py-10 sm:px-6 lg:grid-cols-12 lg:px-8 lg:py-14">
-                  <div className="relative z-10 lg:col-span-6">
-                    <span className="inline-block rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold uppercase tracking-widest">
-                      Real-Time Availability
-                    </span>
-                    <h1 className="mt-4 text-4xl font-extrabold leading-[1.08] tracking-tight sm:text-5xl">
-                      Get ready for live seats that update as you watch
+              {/* Hero Bento Showcase */}
+              <section className="mx-auto max-w-7xl px-4 pt-8 sm:px-6 lg:px-8">
+                <div className="grid items-center gap-8 lg:grid-cols-12">
+                  <div className="lg:col-span-5">
+                    <div className="inline-flex items-center gap-2 rounded-full bg-white px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-wider text-[#2D105A] shadow-sm">
+                      <span className="h-2 w-2 rounded-full bg-[#EE4D1E] animate-ping" />
+                      <span>{events.length} Active Shows · Live Stream Sync</span>
+                    </div>
+                    <h1 className="font-display mt-4 text-4xl font-bold leading-[1.04] tracking-tight text-[#141413] sm:text-5xl">
+                      Pick a poster. Claim your seats in real time.
                     </h1>
-                    <p className="mt-4 max-w-lg text-sm leading-relaxed text-white/90 sm:text-base">
-                      Explore concerts, summits, sports, and theatre across venues. Seat counts,
-                      prices, and schedules synchronize automatically across browsers without refreshing.
+                    <p className="mt-4 text-sm leading-relaxed text-[#5C5B57] sm:text-base">
+                      Hover any show poster for live 3D depth. Seat counts, prices, and schedules
+                      synchronize automatically across every open browser without refreshing.
                     </p>
                   </div>
 
-                  <div className="relative z-10 h-64 sm:h-80 lg:col-span-6">
-                    <HeroStageIllustration offset={heroOffset} activeCount={events.length} />
+                  <div className="lg:col-span-7">
+                    <HeroBentoMosaic
+                      events={events}
+                      onSelectCategory={applyCategoryFilter}
+                      onQuickBook={(selected) =>
+                        setBookingModalState({
+                          eventId: selected.id,
+                          fallbackEvent: selected,
+                        })
+                      }
+                    />
                   </div>
                 </div>
               </section>
@@ -220,7 +214,7 @@ export function App() {
                 />
 
                 {error && (
-                  <p role="alert" className="rounded-xl bg-[#EE4D1E]/10 px-4 py-3 text-xs font-semibold text-[#B92B07]">
+                  <p role="alert" className="rounded-2xl bg-[#EE4D1E]/15 px-4 py-3 text-xs font-bold text-[#B92B07]">
                     {error}
                   </p>
                 )}
@@ -230,13 +224,15 @@ export function App() {
                     {[1, 2, 3].map((i) => (
                       <div
                         key={i}
-                        className="h-72 animate-pulse rounded-2xl border border-[#EAE4DA] bg-white"
+                        className="h-80 animate-pulse rounded-3xl bg-[#DED9CE]/60"
                       />
                     ))}
                   </div>
                 ) : events.length === 0 ? (
-                  <div className="rounded-2xl border border-[#EAE4DA] bg-white p-12 text-center">
-                    <h3 className="text-lg font-extrabold text-[#171717]">No matching upcoming shows</h3>
+                  <div className="rounded-3xl border border-[#DED9CE] bg-white p-12 text-center shadow-sm">
+                    <h3 className="font-display text-xl font-bold text-[#141413]">
+                      No matching upcoming shows
+                    </h3>
                     <p className="mt-1 text-xs text-[#5C5B57]">
                       Try clearing your date, venue, or price filters to inspect all scheduled events.
                     </p>

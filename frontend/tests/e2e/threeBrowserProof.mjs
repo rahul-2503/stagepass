@@ -66,6 +66,7 @@ async function run() {
     await adminPage.fill('#admin-seats', '1');
     await adminPage.click('button:has-text("Publish New Show")');
     await adminPage.waitForSelector(`text=Created "Last Seat Live Showdown"`);
+    await adminPage.waitForSelector('button:has-text("Publish New Show")');
     await adminPage.screenshot({ path: path.join(SCREENSHOT_DIR, '06-admin-studio.png'), fullPage: false });
 
     // Grab the created event ID via card in Upcoming Shows
@@ -175,7 +176,7 @@ async function run() {
 
     // Admin removes temporary E2E show cleanly (archived since it had a booking)
     await adminPage.click('button:has-text("Admin Studio")');
-    const adminRow = adminPage.locator('div.rounded-2xl', { hasText: code }).first();
+    const adminRow = adminPage.locator('div.rounded-3xl', { hasText: code }).first();
     await adminRow.locator('button:has-text("Remove")').click();
     await adminPage.waitForSelector('text=Removed "Last Seat Live Showdown"');
 

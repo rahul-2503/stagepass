@@ -3,36 +3,35 @@ import { CalendarDays, LogOut, ShieldCheck, Ticket, Wifi, WifiOff } from 'lucide
 
 export function Navbar({ user, activeTab, onNavigate, onLogout, streamState }) {
   return (
-    <header className="sticky top-0 z-30 border-b border-[#EAE4DA] bg-[#F7F4EF]/95 backdrop-blur">
-      <div className="mx-auto flex max-w-7xl flex-wrap items-stretch justify-between px-4 sm:px-6 lg:px-8">
-        {/* Wordmark */}
+    <header className="sticky top-0 z-30 border-b border-[#DED9CE] bg-[#F4F1EA]/95 backdrop-blur">
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
+        {/* Bold Editorial Wordmark */}
         <button
           type="button"
           onClick={() => onNavigate('events')}
-          className="flex items-center gap-2.5 py-3.5 pr-4 text-left focus:outline-none"
+          className="group flex items-center gap-2.5 text-left focus:outline-none"
         >
-          <span className="flex h-8 w-8 items-center justify-center rounded-md bg-[#171717] text-white">
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#2D105A] text-white shadow-sm transition group-hover:rotate-[-6deg]">
             <Ticket className="h-4 w-4" />
           </span>
-          <span className="text-base font-extrabold tracking-tight text-[#171717]">
-            STAGE<span className="font-normal text-[#5C5B57]">PASS</span>
+          <span className="font-display text-lg font-bold tracking-tight text-[#141413]">
+            STAGE<span className="text-[#EE4D1E]">PASS</span>
           </span>
         </button>
 
         {user ? (
-          <div className="flex flex-1 flex-wrap items-stretch justify-end">
-            {/* Signature Vermilion Orange Navigation Ribbon */}
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             <nav
               aria-label="Primary navigation"
-              className="flex flex-wrap items-center gap-1 bg-[#EE4D1E] px-3 py-2 text-xs font-semibold tracking-wide text-white sm:px-5"
+              className="flex flex-wrap items-center gap-1.5 rounded-full border border-[#DED9CE] bg-white p-1 shadow-sm"
             >
               <button
                 type="button"
                 onClick={() => onNavigate('events')}
-                className={`rounded-full px-3.5 py-1.5 transition ${
+                className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
                   activeTab === 'events'
-                    ? 'bg-white text-[#171717] shadow-sm'
-                    : 'text-white/95 hover:bg-white/15'
+                    ? 'bg-[#2D105A] text-white shadow-sm'
+                    : 'text-[#5C5B57] hover:text-[#141413]'
                 }`}
               >
                 <span className="inline-flex items-center gap-1.5">
@@ -44,10 +43,10 @@ export function Navbar({ user, activeTab, onNavigate, onLogout, streamState }) {
               <button
                 type="button"
                 onClick={() => onNavigate('bookings')}
-                className={`rounded-full px-3.5 py-1.5 transition ${
+                className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
                   activeTab === 'bookings'
-                    ? 'bg-white text-[#171717] shadow-sm'
-                    : 'text-white/95 hover:bg-white/15'
+                    ? 'bg-[#2D105A] text-white shadow-sm'
+                    : 'text-[#5C5B57] hover:text-[#141413]'
                 }`}
               >
                 <span className="inline-flex items-center gap-1.5">
@@ -60,10 +59,10 @@ export function Navbar({ user, activeTab, onNavigate, onLogout, streamState }) {
                 <button
                   type="button"
                   onClick={() => onNavigate('admin')}
-                  className={`rounded-full px-3.5 py-1.5 transition ${
+                  className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
                     activeTab === 'admin'
-                      ? 'bg-white text-[#171717] shadow-sm'
-                      : 'text-white/95 hover:bg-white/15'
+                      ? 'bg-[#EE4D1E] text-white shadow-sm'
+                      : 'text-[#5C5B57] hover:text-[#141413]'
                   }`}
                 >
                   <span className="inline-flex items-center gap-1.5">
@@ -72,39 +71,42 @@ export function Navbar({ user, activeTab, onNavigate, onLogout, streamState }) {
                   </span>
                 </button>
               )}
-
-              <span
-                title="Real-time availability stream status"
-                className="ml-1 hidden items-center gap-1.5 rounded-full bg-black/15 px-2.5 py-1 text-[11px] font-medium text-white md:inline-flex"
-              >
-                {streamState === 'live' ? (
-                  <>
-                    <Wifi className="h-3 w-3 text-[#C7F2A7]" />
-                    Live
-                  </>
-                ) : (
-                  <>
-                    <WifiOff className="h-3 w-3 text-amber-200" />
-                    Syncing
-                  </>
-                )}
-              </span>
             </nav>
 
-            {/* Solid Crisp White Action Block */}
-            <div className="flex items-center gap-3 bg-white px-4 py-2 border-l border-[#EAE4DA]">
+            <span
+              title="Real-time availability stream status"
+              className={`hidden items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold md:inline-flex ${
+                streamState === 'live'
+                  ? 'bg-[#73EFE0] text-[#0E2422]'
+                  : 'bg-[#FFE169] text-[#211A04]'
+              }`}
+            >
+              {streamState === 'live' ? (
+                <>
+                  <Wifi className="h-3.5 w-3.5" />
+                  Live
+                </>
+              ) : (
+                <>
+                  <WifiOff className="h-3.5 w-3.5" />
+                  Syncing
+                </>
+              )}
+            </span>
+
+            <div className="flex items-center gap-2.5 pl-1">
               <div className="hidden text-right sm:block">
-                <p className="text-xs font-semibold text-[#171717] leading-tight">
+                <p className="text-xs font-bold text-[#141413] leading-tight">
                   {user.name || user.email}
                 </p>
-                <p className="text-[11px] uppercase tracking-wider text-[#5C5B57]">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#5C5B57]">
                   {user.role}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={onLogout}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#EAE4DA] bg-[#F7F4EF] px-3 py-1.5 text-xs font-semibold text-[#171717] transition hover:border-[#171717] hover:bg-white"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#141413]/15 bg-white px-3.5 py-1.5 text-xs font-bold text-[#141413] transition hover:bg-[#141413] hover:text-white"
               >
                 <LogOut className="h-3.5 w-3.5" />
                 Sign Out
@@ -112,9 +114,9 @@ export function Navbar({ user, activeTab, onNavigate, onLogout, streamState }) {
             </div>
           </div>
         ) : (
-          <div className="flex items-center bg-[#EE4D1E] px-5 py-2 text-xs font-bold tracking-wider text-white uppercase">
+          <span className="rounded-full bg-[#2D105A] px-4 py-1.5 text-xs font-bold tracking-wider text-white uppercase">
             Live Ticket Box Office
-          </div>
+          </span>
         )}
       </div>
     </header>

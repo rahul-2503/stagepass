@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ArrowRight, KeyRound, Lock, Mail, User as UserIcon } from 'lucide-react';
 import { api } from '../services/api';
-import { HangingFoliage, HeroStageIllustration } from './EditorialIllustrations';
+import { HeroBentoMosaic } from './EditorialIllustrations';
 
 export function AuthView({ onAuthSuccess, resumeNotice }) {
   const [mode, setMode] = useState('login');
@@ -43,36 +43,30 @@ export function AuthView({ onAuthSuccess, resumeNotice }) {
   };
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
-      <div className="relative grid overflow-hidden rounded-2xl border border-[#EAE4DA] bg-white shadow-sm lg:grid-cols-12">
-        {/* Left Editorial Illustrated Sky Panel */}
-        <div className="relative flex flex-col justify-between bg-gradient-to-b from-[#1E88C7] to-[#3AA3DC] p-8 text-white lg:col-span-6 lg:min-h-[560px]">
-          <HangingFoliage className="animate-leaf-sway absolute -top-2 right-6 h-36 w-28 opacity-95" />
-
-          <div className="relative z-10 max-w-md pt-4">
-            <span className="inline-block rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold uppercase tracking-widest text-white">
-              Live Box Office
+    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+      <div className="grid items-center gap-8 lg:grid-cols-12">
+        {/* Left Tilted Color-Blocked Bento Poster Collage */}
+        <div className="lg:col-span-7">
+          <div className="mb-6">
+            <span className="inline-block rounded-full bg-[#2D105A] px-3.5 py-1 text-[11px] font-bold uppercase tracking-widest text-white">
+              Live Box Office · Real-Time Sync
             </span>
-            <h1 className="mt-4 text-3xl font-extrabold tracking-tight sm:text-4xl">
-              Get ready for live seats that never double-book.
+            <h1 className="font-display mt-3 text-4xl font-bold leading-[1.05] tracking-tight text-[#141413] sm:text-5xl">
+              Live seats, zero double-bookings, instant updates.
             </h1>
-            <p className="mt-3 text-sm leading-relaxed text-white/90">
-              Browse concerts, sports, conferences, and theatre shows with instant seat updates,
-              locked ticket pricing, and hassle-free cancellations.
-            </p>
           </div>
 
-          <div className="relative z-10 -mx-8 -mb-8 mt-6 h-64">
-            <HeroStageIllustration activeCount={4} />
+          <div className="transform transition-transform duration-500 lg:-rotate-2 hover:rotate-0">
+            <HeroBentoMosaic />
           </div>
         </div>
 
-        {/* Right Crisp White Auth Form */}
-        <div className="flex flex-col justify-center p-8 sm:p-12 lg:col-span-6">
+        {/* Right High-Contrast Auth Card */}
+        <div className="rounded-3xl border border-[#DED9CE] bg-white p-8 shadow-xl sm:p-10 lg:col-span-5">
           {resumeNotice && (
             <div
               role="status"
-              className="mb-6 rounded-xl border border-[#EE4D1E]/30 bg-[#EE4D1E]/10 px-4 py-3 text-xs font-medium text-[#8B270B]"
+              className="mb-6 rounded-2xl bg-[#FFE169] px-4 py-3 text-xs font-semibold text-[#211A04]"
             >
               Your session expired while reserving{' '}
               <strong>
@@ -83,7 +77,7 @@ export function AuthView({ onAuthSuccess, resumeNotice }) {
             </div>
           )}
 
-          <div className="flex items-center gap-6 border-b border-[#EAE4DA] pb-4">
+          <div className="flex items-center gap-6 border-b border-[#DED9CE] pb-3.5">
             <button
               type="button"
               onClick={() => {
@@ -92,8 +86,8 @@ export function AuthView({ onAuthSuccess, resumeNotice }) {
               }}
               className={`pb-2 text-sm font-bold transition ${
                 mode === 'login'
-                  ? 'border-b-2 border-[#EE4D1E] text-[#171717]'
-                  : 'text-[#5C5B57] hover:text-[#171717]'
+                  ? 'border-b-2 border-[#2D105A] text-[#141413]'
+                  : 'text-[#5C5B57] hover:text-[#141413]'
               }`}
             >
               Sign In
@@ -106,8 +100,8 @@ export function AuthView({ onAuthSuccess, resumeNotice }) {
               }}
               className={`pb-2 text-sm font-bold transition ${
                 mode === 'register'
-                  ? 'border-b-2 border-[#EE4D1E] text-[#171717]'
-                  : 'text-[#5C5B57] hover:text-[#171717]'
+                  ? 'border-b-2 border-[#2D105A] text-[#141413]'
+                  : 'text-[#5C5B57] hover:text-[#141413]'
               }`}
             >
               Create Account
@@ -117,7 +111,7 @@ export function AuthView({ onAuthSuccess, resumeNotice }) {
           <form onSubmit={handleSubmit} className="mt-6 space-y-4">
             {mode === 'register' && (
               <div>
-                <label htmlFor="auth-name" className="block text-xs font-semibold text-[#5C5B57]">
+                <label htmlFor="auth-name" className="block text-xs font-bold text-[#5C5B57]">
                   Full Name
                 </label>
                 <div className="relative mt-1.5">
@@ -129,14 +123,14 @@ export function AuthView({ onAuthSuccess, resumeNotice }) {
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="Rahul Sharma"
-                    className="w-full rounded-xl border border-[#EAE4DA] bg-[#F7F4EF]/60 py-2.5 pl-10 pr-3 text-sm text-[#171717] transition focus:border-[#1E88C7] focus:bg-white focus:outline-none"
+                    className="w-full rounded-xl border border-[#DED9CE] bg-[#F4F1EA]/60 py-2.5 pl-10 pr-3 text-sm text-[#141413] transition focus:border-[#2D105A] focus:bg-white focus:outline-none"
                   />
                 </div>
               </div>
             )}
 
             <div>
-              <label htmlFor="auth-email" className="block text-xs font-semibold text-[#5C5B57]">
+              <label htmlFor="auth-email" className="block text-xs font-bold text-[#5C5B57]">
                 Email Address
               </label>
               <div className="relative mt-1.5">
@@ -148,13 +142,13 @@ export function AuthView({ onAuthSuccess, resumeNotice }) {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="user@stagepass.dev"
-                  className="w-full rounded-xl border border-[#EAE4DA] bg-[#F7F4EF]/60 py-2.5 pl-10 pr-3 text-sm text-[#171717] transition focus:border-[#1E88C7] focus:bg-white focus:outline-none"
+                  className="w-full rounded-xl border border-[#DED9CE] bg-[#F4F1EA]/60 py-2.5 pl-10 pr-3 text-sm text-[#141413] transition focus:border-[#2D105A] focus:bg-white focus:outline-none"
                 />
               </div>
             </div>
 
             <div>
-              <label htmlFor="auth-password" className="block text-xs font-semibold text-[#5C5B57]">
+              <label htmlFor="auth-password" className="block text-xs font-bold text-[#5C5B57]">
                 Password
               </label>
               <div className="relative mt-1.5">
@@ -166,7 +160,7 @@ export function AuthView({ onAuthSuccess, resumeNotice }) {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full rounded-xl border border-[#EAE4DA] bg-[#F7F4EF]/60 py-2.5 pl-10 pr-3 text-sm text-[#171717] transition focus:border-[#1E88C7] focus:bg-white focus:outline-none"
+                  className="w-full rounded-xl border border-[#DED9CE] bg-[#F4F1EA]/60 py-2.5 pl-10 pr-3 text-sm text-[#141413] transition focus:border-[#2D105A] focus:bg-white focus:outline-none"
                 />
               </div>
             </div>
@@ -176,7 +170,7 @@ export function AuthView({ onAuthSuccess, resumeNotice }) {
                 <button
                   type="button"
                   onClick={() => setShowAdminField((v) => !v)}
-                  className="text-xs font-semibold text-[#1E88C7] hover:underline"
+                  className="text-xs font-bold text-[#2D105A] hover:underline"
                 >
                   {showAdminField ? 'Hide admin registration code' : 'Have an admin registration code?'}
                 </button>
@@ -189,7 +183,7 @@ export function AuthView({ onAuthSuccess, resumeNotice }) {
                       value={adminSecret}
                       onChange={(e) => setAdminSecret(e.target.value)}
                       placeholder="Admin registration secret"
-                      className="w-full rounded-xl border border-[#EAE4DA] bg-[#F7F4EF]/60 py-2.5 pl-10 pr-3 text-sm text-[#171717] focus:border-[#1E88C7] focus:bg-white focus:outline-none"
+                      className="w-full rounded-xl border border-[#DED9CE] bg-[#F4F1EA]/60 py-2.5 pl-10 pr-3 text-sm text-[#141413] focus:border-[#2D105A] focus:bg-white focus:outline-none"
                     />
                   </div>
                 )}
@@ -197,7 +191,7 @@ export function AuthView({ onAuthSuccess, resumeNotice }) {
             )}
 
             {error && (
-              <p role="alert" className="rounded-lg bg-[#EE4D1E]/10 px-3 py-2 text-xs font-semibold text-[#B92B07]">
+              <p role="alert" className="rounded-xl bg-[#EE4D1E]/10 px-3.5 py-2.5 text-xs font-bold text-[#B92B07]">
                 {error}
               </p>
             )}
@@ -205,7 +199,7 @@ export function AuthView({ onAuthSuccess, resumeNotice }) {
             <button
               type="submit"
               disabled={submitting}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#EE4D1E] px-6 py-3 text-sm font-bold text-white transition hover:bg-[#D84014] disabled:opacity-60"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#2D105A] px-6 py-3 text-sm font-bold text-white transition hover:bg-[#EE4D1E] disabled:opacity-60"
             >
               {submitting
                 ? mode === 'login'
@@ -218,8 +212,7 @@ export function AuthView({ onAuthSuccess, resumeNotice }) {
             </button>
           </form>
 
-          {/* Seeded quick-fill buttons */}
-          <div className="mt-8 border-t border-[#EAE4DA] pt-5">
+          <div className="mt-7 border-t border-[#DED9CE] pt-5">
             <p className="text-[11px] font-bold uppercase tracking-wider text-[#5C5B57]">
               Seeded Local Accounts (Quick Fill)
             </p>
@@ -227,14 +220,14 @@ export function AuthView({ onAuthSuccess, resumeNotice }) {
               <button
                 type="button"
                 onClick={() => fillDemo('user@stagepass.dev', 'User@1234')}
-                className="rounded-full border border-[#EAE4DA] bg-[#F7F4EF] px-3.5 py-1.5 text-xs font-semibold text-[#171717] transition hover:border-[#171717]"
+                className="rounded-full bg-[#73EFE0] px-3.5 py-1.5 text-xs font-bold text-[#0E2422] transition hover:scale-105"
               >
                 Attendee (user@stagepass.dev)
               </button>
               <button
                 type="button"
                 onClick={() => fillDemo('admin@stagepass.dev', 'Admin@1234')}
-                className="rounded-full border border-[#EAE4DA] bg-[#F7F4EF] px-3.5 py-1.5 text-xs font-semibold text-[#171717] transition hover:border-[#171717]"
+                className="rounded-full bg-[#FFE169] px-3.5 py-1.5 text-xs font-bold text-[#211A04] transition hover:scale-105"
               >
                 Admin (admin@stagepass.dev)
               </button>
