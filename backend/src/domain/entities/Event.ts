@@ -1,3 +1,5 @@
+export type EventStatus = 'active' | 'archived';
+
 export interface Event {
   id: string;
   eventCode: string;
@@ -5,8 +7,14 @@ export interface Event {
   venue: string;
   category: string;
   dateTime: string;
+  venueTimeZone?: string;
   ticketPrice: number;
   seatsAvailable: number;
+  version?: number;
+  metadataVersion?: number;
+  scheduleRevision?: number;
+  status?: EventStatus;
+  archivedAt?: string;
   createdAt: string;
   updatedAt: string;
   etag?: string;
@@ -18,6 +26,7 @@ export interface EventSearchCriteria {
   category?: string;
   startDate?: string;
   endDate?: string;
+  timeZone?: string;
   minPrice?: number;
   maxPrice?: number;
   includePast?: boolean;

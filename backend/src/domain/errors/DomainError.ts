@@ -1,19 +1,26 @@
 export abstract class DomainError extends Error {
   public readonly statusCode: number;
   public readonly code: string;
+  public readonly details?: Record<string, unknown>;
 
-  protected constructor(message: string, statusCode: number, code: string) {
+  protected constructor(
+    message: string,
+    statusCode: number,
+    code: string,
+    details?: Record<string, unknown>
+  ) {
     super(message);
     this.name = this.constructor.name;
     this.statusCode = statusCode;
     this.code = code;
+    this.details = details;
     Object.setPrototypeOf(this, new.target.prototype);
   }
 }
 
 export class ValidationError extends DomainError {
-  constructor(message: string) {
-    super(message, 400, 'VALIDATION_ERROR');
+  constructor(message: string, details?: Record<string, unknown>) {
+    super(message, 400, 'VALIDATION_ERROR', details);
   }
 }
 
@@ -36,7 +43,17 @@ export class NotFoundError extends DomainError {
 }
 
 export class ConflictError extends DomainError {
-  constructor(message: string) {
-    super(message, 409, 'CONFLICT');
+  constructor(message: string, details?: Record<string, unknown>) {
+    super(message, 409, 'CONFLICT', details);
+  }
+}
+
+/**
+ * Internal retryable optimistic-concurrency error thrown when an ETag Precondition (412) collides.
+ */
+export class ConcurrencyRetryError extends Error {
+  constructor(message = 'Concurrent modification detected; retryable') {
+    super(message);
+    this.name = 'ConcurrencyRetryError';
   }
 }
