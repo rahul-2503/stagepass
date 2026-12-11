@@ -1,0 +1,103 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@keyframes leafSway {
+  0%, 100% {
+    transform: rotate(-2.5deg) translateY(0px);
+  }
+  50% {
+    transform: rotate(2.5deg) translateY(3px);
+  }
+}
+
+@keyframes leafSwaySlow {
+  0%, 100% {
+    transform: rotate(1.8deg) translateX(0px);
+  }
+  50% {
+    transform: rotate(-2.2deg) translateX(4px);
+  }
+}
+
+@keyframes pillFloat {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes steamRise {
+  0% {
+    opacity: 0.15;
+    transform: translateY(4px) scaleX(0.95);
+  }
+  50% {
+    opacity: 0.7;
+    transform: translateY(-4px) scaleX(1.05);
+  }
+  100% {
+    opacity: 0.15;
+    transform: translateY(4px) scaleX(0.95);
+  }
+}
+
+@keyframes cardReveal {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes liveFlash {
+  0% {
+    background-color: rgba(238, 77, 30, 0.18);
+    transform: scale(1.04);
+  }
+  100% {
+    background-color: transparent;
+    transform: scale(1);
+  }
+}
+
+.animate-leaf-sway {
+  animation: leafSway 6.5s ease-in-out infinite;
+  transform-origin: top center;
+}
+
+.animate-leaf-sway-slow {
+  animation: leafSwaySlow 8s ease-in-out infinite;
+  transform-origin: top left;
+}
+
+.animate-pill-float {
+  animation: pillFloat 4.8s ease-in-out infinite;
+}
+
+.animate-pill-float-delay {
+  animation: pillFloat 5.6s ease-in-out 1.4s infinite;
+}
+
+.animate-steam {
+  animation: steamRise 3.5s ease-in-out infinite;
+}
+
+.animate-card-reveal {
+  animation: cardReveal 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-live-flash {
+  animation: liveFlash 1.1s ease-out;
+}
+
+/* Ticket stub notched edge */
+.ticket-divider {
+  background-image: radial-gradient(circle at 0 50%, #F7F4EF 8px, transparent 8.5px),
+    radial-gradient(circle at 100% 50%, #F7F4EF 8px, transparent 8.5px);
+}
