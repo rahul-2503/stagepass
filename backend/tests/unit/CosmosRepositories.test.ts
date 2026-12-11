@@ -352,5 +352,95 @@ describe('Cosmos DB Repositories', () => {
       expect(deleteEventMock).toHaveBeenCalledOnce();
       expect(eventCodesContainer.item).toHaveBeenCalledWith('CON-999', 'CON-999');
     });
+
+    it('supports transactional idempotent booking intent + outbox persistence, archive, and pending outbox queries', async () => {
+      const bookingRepo = new CosmosBookingRepository(eventsBookingsContainer as never);
+      const eventRepo = new CosmosEventRepository(
+        eventsBookingsContainer as never,
+        eventCodesContainer as never
+      );
+
+      const outboxEvent = {
+        id: 'outbox_evt-1_v2',
+        eventId: 'evt-1',
+        version: 2,
+        seatsAvailable: 118,
+        ticketPrice: 999,
+        scheduleRevision: 1,
+        status: 'active' as const,
+        dateTime: '2026-12-25T19:00:00.000Z',
+        venue: 'Hard Rock Cafe',
+        venueTimeZone: 'Asia/Kolkata',
+        name: 'Indie Night',
+        occurredAt: '2026-12-11T10:05:00.000Z',
+        deliveryStatus: 'pending' as const,
+      };
+
+      eventsBookingsContainer.items.batch.mockResolvedValueOnce({
+        code: 200,
+        result: [
+          { statusCode: 200, eTag: 'etag-event-2' },
+          { statusCode: 201, eTag: 'etag-bkg-1', resourceBody: { ...booking, docType: 'BOOKING' } },
+          { statusCode: 201 },
+          { statusCode: 201 },
+        ],
+      });
+
+      await bookingRepo.createBookingAndDecrementSeats(booking, updatedEvent, {
+        requestKey: 'req-1',
+        outboxEvent,
+      });
+
+      expect(eventsBookingsContainer.items.batch).toHaveBeenCalledWith(
+        [
+          expect.objectContaining({ operationType: 'Replace', id: 'evt-1' }),
+          expect.objectContaining({ operationType: 'Create' }),
+          expect.objectContaining({
+            operationType: 'Create',
+            resourceBody: expect.objectContaining({
+              docType: 'BOOKING_INTENT',
+              requestKey: 'req-1',
+              userId: 'user-1',
+            }),
+          }),
+          expect.objectContaining({
+            operationType: 'Create',
+            resourceBody: expect.objectContaining({
+              docType: 'INVENTORY_EVENT',
+              version: 2,
+              deliveryStatus: 'pending',
+            }),
+          }),
+        ],
+        'evt-1'
+      );
+
+      eventsBookingsContainer.items.query.mockReturnValueOnce({
+        fetchAll: vi.fn().mockResolvedValue({
+          resources: [{ docType: 'BOOKING_INTENT', requestKey: 'req-1', userId: 'user-1', eventId: 'evt-1', tickets: 2, booking, createdAt: '2026-12-11T10:05:00.000Z' }],
+        }),
+      });
+      const intent = await bookingRepo.findByRequestKey('user-1', 'req-1');
+      expect(intent?.booking.id).toBe('bkg-1');
+
+      eventsBookingsContainer.items.query.mockReturnValueOnce({
+        fetchAll: vi.fn().mockResolvedValue({ resources: [{ id: 'bkg-1' }] }),
+      });
+      expect(await eventRepo.hasBookings('evt-1')).toBe(true);
+
+      eventsBookingsContainer.items.batch.mockResolvedValueOnce({
+        code: 200,
+        result: [{ statusCode: 200, resourceBody: { ...updatedEvent, status: 'archived', docType: 'EVENT' } }, { statusCode: 201 }],
+      });
+      const deleteCodeMock = vi.fn().mockResolvedValue({});
+      eventCodesContainer.item.mockReturnValueOnce({ delete: deleteCodeMock });
+      const archived = await eventRepo.archive(
+        { ...updatedEvent, status: 'archived', archivedAt: '2026-12-11T12:00:00.000Z', version: 3 },
+        'CON-101',
+        { ...outboxEvent, id: 'outbox_evt-1_v3', version: 3, status: 'archived' }
+      );
+      expect(archived.status).toBe('archived');
+      expect(deleteCodeMock).toHaveBeenCalledOnce();
+    });
   });
 });

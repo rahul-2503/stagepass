@@ -446,4 +446,92 @@ describe('REST API Integration (Express + Supertest)', () => {
     expect(malformedJson.status).toBe(400);
     expect(malformedJson.body.error.code).toBe('INVALID_JSON');
   });
+
+  it('supports idempotent booking recovery, stale-quote conflict details, archived cancel, and public changes catch-up', async () => {
+    const { adminToken, userToken, otherToken } = await registerAndGetTokens();
+
+    const createRes = await request(app)
+      .post('/api/events')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        eventCode: 'LIVE-1',
+        name: 'Live Sync Concert',
+        venue: 'Jio World',
+        venueTimeZone: 'Asia/Kolkata',
+        category: 'concert',
+        dateTime: '2026-12-28T14:00:00.000Z',
+        ticketPrice: 500,
+        seatsAvailable: 1,
+      });
+    expect(createRes.status).toBe(201);
+    const eventId = createRes.body.event.id;
+    expect(createRes.body.event.version).toBe(1);
+
+    // Buyer 1 books with requestKey while price is 500
+    const bookRes = await request(app)
+      .post(`/api/events/${eventId}/book`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .set('Idempotency-Key', 'checkout-key-1')
+      .send({ tickets: 1, expectedPrice: 500, expectedScheduleRevision: 1 });
+    expect(bookRes.status).toBe(201);
+
+    // Replaying identical requestKey after sellout recovers original booking
+    const replayRes = await request(app)
+      .post(`/api/events/${eventId}/book`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ tickets: 1, requestKey: 'checkout-key-1', expectedPrice: 500, expectedScheduleRevision: 1 });
+    expect(replayRes.status).toBe(201);
+    expect(replayRes.body.booking.id).toBe(bookRes.body.booking.id);
+
+    // Recovery via GET /api/bookings/me?requestKey=...
+    const recoverRes = await request(app)
+      .get('/api/bookings/me?requestKey=checkout-key-1')
+      .set('Authorization', `Bearer ${userToken}`);
+    expect(recoverRes.status).toBe(200);
+    expect(recoverRes.body.bookings).toHaveLength(1);
+    expect(recoverRes.body.bookings[0].id).toBe(bookRes.body.booking.id);
+
+    // Buyer 2 cannot see Buyer 1's requestKey and gets SOLD_OUT conflict with live snapshot details
+    const otherRecover = await request(app)
+      .get('/api/bookings/me?requestKey=checkout-key-1')
+      .set('Authorization', `Bearer ${otherToken}`);
+    expect(otherRecover.body.bookings).toHaveLength(0);
+
+    const soldOutRes = await request(app)
+      .post(`/api/events/${eventId}/book`)
+      .set('Authorization', `Bearer ${otherToken}`)
+      .send({ tickets: 1 });
+    expect(soldOutRes.status).toBe(409);
+    expect(soldOutRes.body.error.message).toBe('This event has sold out.');
+    expect(soldOutRes.body.error.details.reason).toBe('SOLD_OUT');
+    expect(soldOutRes.body.error.details.seatsAvailable).toBe(0);
+
+    // Catch-up changes API returns public-only updates with zero PII
+    const changesRes = await request(app)
+      .get(`/api/events/${eventId}/changes?sinceVersion=1`)
+      .set('Authorization', `Bearer ${otherToken}`);
+    expect(changesRes.status).toBe(200);
+    expect(changesRes.body.changes).toHaveLength(1);
+    expect(changesRes.body.changes[0].version).toBe(2);
+    expect(changesRes.body.changes[0].seatsAvailable).toBe(0);
+    expect(changesRes.body.changes[0].userId).toBeUndefined();
+    expect(changesRes.body.changes[0].bookingId).toBeUndefined();
+
+    // Admin removes event with existing booking -> archived instead of deleted, owner can still cancel
+    const archiveRes = await request(app)
+      .delete(`/api/events/${eventId}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(archiveRes.status).toBe(200);
+
+    const listAfterArchive = await request(app)
+      .get('/api/events')
+      .set('Authorization', `Bearer ${userToken}`);
+    expect(listAfterArchive.body.events).toHaveLength(0);
+
+    const cancelAfterArchive = await request(app)
+      .post(`/api/bookings/${bookRes.body.booking.id}/cancel`)
+      .set('Authorization', `Bearer ${userToken}`);
+    expect(cancelAfterArchive.status).toBe(200);
+    expect(cancelAfterArchive.body.booking.status).toBe('cancelled');
+  });
 });
