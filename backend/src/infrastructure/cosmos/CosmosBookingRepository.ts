@@ -1,17 +1,25 @@
 import { Container, OperationInput } from '@azure/cosmos';
-import { Booking } from '../../domain/entities/Booking';
+import { Booking, BookingIntent } from '../../domain/entities/Booking';
 import { Event } from '../../domain/entities/Event';
-import { ConflictError } from '../../domain/errors/DomainError';
-import { IBookingRepository } from '../../domain/ports/IBookingRepository';
+import { InventoryChangeEvent } from '../../domain/entities/InventoryChangeEvent';
+import { ConcurrencyRetryError } from '../../domain/errors/DomainError';
+import {
+  CreateBookingOptions,
+  IBookingRepository,
+} from '../../domain/ports/IBookingRepository';
 import {
   fromCosmosBooking,
+  fromCosmosBookingIntent,
   getCosmosStatusCode,
+  toBookingIntentDocId,
   toCosmosBooking,
+  toCosmosBookingIntent,
   toCosmosEvent,
+  toCosmosInventoryEvent,
 } from './cosmosHelpers';
 
 /**
- * Azure Cosmos DB repository managing bookings and atomic seat updates via TransactionalBatch.
+ * Azure Cosmos DB repository managing bookings, idempotency intents, outbox events, and atomic seat updates via TransactionalBatch.
  */
 export class CosmosBookingRepository implements IBookingRepository {
   constructor(private readonly eventsBookingsContainer: Container) {}
@@ -39,9 +47,25 @@ export class CosmosBookingRepository implements IBookingRepository {
     return resources.map((doc) => fromCosmosBooking(doc));
   }
 
+  async findByRequestKey(userId: string, requestKey: string): Promise<BookingIntent | null> {
+    const { resources } = await this.eventsBookingsContainer.items
+      .query({
+        query:
+          "SELECT * FROM c WHERE c.docType = 'BOOKING_INTENT' AND c.userId = @userId AND c.requestKey = @requestKey",
+        parameters: [
+          { name: '@userId', value: userId },
+          { name: '@requestKey', value: requestKey },
+        ],
+      })
+      .fetchAll();
+
+    return resources.length > 0 ? fromCosmosBookingIntent(resources[0]) : null;
+  }
+
   async createBookingAndDecrementSeats(
     booking: Booking,
-    updatedEvent: Event
+    updatedEvent: Event,
+    options?: CreateBookingOptions
   ): Promise<Booking> {
     const operations: OperationInput[] = [
       {
@@ -56,6 +80,31 @@ export class CosmosBookingRepository implements IBookingRepository {
       },
     ];
 
+    if (options?.requestKey) {
+      const intent: BookingIntent = {
+        id: toBookingIntentDocId(booking.userId, options.requestKey),
+        userId: booking.userId,
+        eventId: booking.eventId,
+        requestKey: options.requestKey,
+        tickets: booking.tickets,
+        expectedPrice: options.expectedPrice,
+        expectedScheduleRevision: options.expectedScheduleRevision,
+        booking,
+        createdAt: booking.bookedAt,
+      };
+      operations.push({
+        operationType: 'Create',
+        resourceBody: toCosmosBookingIntent(intent),
+      });
+    }
+
+    if (options?.outboxEvent) {
+      operations.push({
+        operationType: 'Create',
+        resourceBody: toCosmosInventoryEvent(options.outboxEvent),
+      });
+    }
+
     return this.executeBatch(
       operations,
       updatedEvent.id,
@@ -67,7 +116,8 @@ export class CosmosBookingRepository implements IBookingRepository {
 
   async cancelBookingAndRestoreSeats(
     cancelledBooking: Booking,
-    updatedEvent: Event
+    updatedEvent: Event,
+    outboxEvent?: InventoryChangeEvent
   ): Promise<Booking> {
     const operations: OperationInput[] = [
       {
@@ -83,6 +133,13 @@ export class CosmosBookingRepository implements IBookingRepository {
         ...(updatedEvent.etag ? { ifMatch: updatedEvent.etag } : {}),
       },
     ];
+
+    if (outboxEvent) {
+      operations.push({
+        operationType: 'Create',
+        resourceBody: toCosmosInventoryEvent(outboxEvent),
+      });
+    }
 
     return this.executeBatch(
       operations,
@@ -107,11 +164,13 @@ export class CosmosBookingRepository implements IBookingRepository {
       );
       const responseCode = response.code ?? 200;
       const results = response.result ?? [];
-      const hasPreconditionFailure =
-        responseCode === 412 || results.some((op) => op.statusCode === 412);
+      const hasRetryableCollision =
+        responseCode === 412 ||
+        responseCode === 409 ||
+        results.some((op) => op.statusCode === 412 || op.statusCode === 409);
 
-      if (hasPreconditionFailure) {
-        throw new ConflictError(conflictMessage);
+      if (hasRetryableCollision) {
+        throw new ConcurrencyRetryError(conflictMessage);
       }
 
       const failedOp = results.find((op) => op.statusCode >= 400);
@@ -129,8 +188,9 @@ export class CosmosBookingRepository implements IBookingRepository {
         etag: bookingResult?.eTag ?? fallbackBooking.etag,
       };
     } catch (error) {
-      if (getCosmosStatusCode(error) === 412) {
-        throw new ConflictError(conflictMessage);
+      const status = getCosmosStatusCode(error);
+      if (status === 412 || status === 409) {
+        throw new ConcurrencyRetryError(conflictMessage);
       }
       throw error;
     }

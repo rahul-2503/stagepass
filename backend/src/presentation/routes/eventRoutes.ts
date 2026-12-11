@@ -14,9 +14,12 @@ export function createEventRoutes(
 
   router.use(authenticate);
 
-  // Register static '/search' before parameterized '/:id' so 'search' is not treated as an ID.
+  // Register static routes before parameterized '/:id' so they are not treated as IDs.
+  router.get('/stream', asyncHandler(eventController.streamAll));
   router.get('/search', asyncHandler(eventController.searchEvents));
   router.get('/', asyncHandler(eventController.getUpcomingEvents));
+  router.get('/:id/stream', asyncHandler(eventController.streamByEventId));
+  router.get('/:id/changes', asyncHandler(eventController.getChangesSince));
   router.get('/:id', asyncHandler(eventController.getEventById));
 
   router.post('/', adminOnly, asyncHandler(eventController.createEvent));

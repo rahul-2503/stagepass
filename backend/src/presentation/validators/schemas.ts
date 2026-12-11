@@ -32,20 +32,28 @@ export const createEventSchema = z.object({
   eventCode: z.string(),
   name: z.string(),
   venue: z.string(),
+  venueTimeZone: z.string().optional(),
   category: z.string(),
   dateTime: z.string(),
   ticketPrice: z.number(),
   seatsAvailable: z.number(),
 });
 
-export const updateEventSchema = createEventSchema.partial();
+export const updateEventSchema = createEventSchema.partial().extend({
+  expectedMetadataVersion: z.number().optional(),
+  expectedVersion: z.number().optional(),
+});
 
 export const addSeatsSchema = z.object({
   seats: z.number(),
+  requestKey: z.string().optional(),
 });
 
 export const bookTicketsSchema = z.object({
   tickets: z.number(),
+  requestKey: z.string().optional(),
+  expectedPrice: z.number().optional(),
+  expectedScheduleRevision: z.number().optional(),
 });
 
 export const searchEventsQuerySchema = z.object({
@@ -54,6 +62,7 @@ export const searchEventsQuerySchema = z.object({
   category: z.string().optional(),
   startDate: z.string().optional(),
   endDate: z.string().optional(),
+  timeZone: z.string().optional(),
   minPrice: optionalFiniteNumberFromQuery,
   maxPrice: optionalFiniteNumberFromQuery,
   includePast: z

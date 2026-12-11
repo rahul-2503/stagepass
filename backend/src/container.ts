@@ -12,17 +12,24 @@ import { SystemClock } from './infrastructure/clock/SystemClock';
 import { CosmosBookingRepository } from './infrastructure/cosmos/CosmosBookingRepository';
 import { initCosmosContainers } from './infrastructure/cosmos/CosmosDatabase';
 import { CosmosEventRepository } from './infrastructure/cosmos/CosmosEventRepository';
+import { CosmosInventoryOutbox } from './infrastructure/cosmos/CosmosInventoryOutbox';
 import { CosmosUserRepository } from './infrastructure/cosmos/CosmosUserRepository';
+import {
+  LiveAvailabilityHub,
+  OutboxDispatcher,
+} from './infrastructure/live/LiveAvailabilityHub';
 
 export interface WiredContainer {
   app: Express;
   authService: AuthService;
   eventService: EventService;
   bookingService: BookingService;
+  liveHub: LiveAvailabilityHub;
+  outboxDispatcher: OutboxDispatcher;
 }
 
 /**
- * Composition root wiring SOLID service interfaces to concrete Cosmos DB and Firebase adapters.
+ * Composition root wiring SOLID service interfaces to concrete Cosmos DB, Firebase, and live SSE adapters.
  */
 export async function buildContainer(config: AppConfig): Promise<WiredContainer> {
   const { usersContainer, eventsBookingsContainer, eventCodesContainer } =
@@ -45,6 +52,13 @@ export async function buildContainer(config: AppConfig): Promise<WiredContainer>
   const userRepo = new CosmosUserRepository(usersContainer);
   const eventRepo = new CosmosEventRepository(eventsBookingsContainer, eventCodesContainer);
   const bookingRepo = new CosmosBookingRepository(eventsBookingsContainer);
+  const inventoryOutbox = new CosmosInventoryOutbox(eventsBookingsContainer);
+  const liveHub = new LiveAvailabilityHub();
+  const outboxDispatcher = new OutboxDispatcher(inventoryOutbox, liveHub);
+  const publishChange = (change: Parameters<typeof outboxDispatcher.dispatchNow>[0]) => {
+    void outboxDispatcher.dispatchNow(change).catch(() => undefined);
+  };
+
   const authAdapter = new FirebaseAuthAdapter(
     firebaseAuth,
     config.firebaseWebApiKey,
@@ -57,8 +71,12 @@ export async function buildContainer(config: AppConfig): Promise<WiredContainer>
     clock,
     config.adminRegistrationSecret
   );
-  const eventService = new EventService(eventRepo, clock);
-  const bookingService = new BookingService(bookingRepo, eventRepo, clock);
+  const eventService = new EventService(eventRepo, clock, publishChange);
+  const bookingService = new BookingService(bookingRepo, eventRepo, clock, publishChange);
+
+  // Flush any pending outbox deliveries left from an interrupted run and poll periodically.
+  void outboxDispatcher.flushPending().catch(() => undefined);
+  outboxDispatcher.startPolling(3000);
 
   const app = createApp({
     authService,
@@ -66,7 +84,9 @@ export async function buildContainer(config: AppConfig): Promise<WiredContainer>
     bookingService,
     tokenVerifier: authAdapter,
     corsOrigin: config.corsOrigin,
+    inventoryOutbox,
+    liveHub,
   });
 
-  return { app, authService, eventService, bookingService };
+  return { app, authService, eventService, bookingService, liveHub, outboxDispatcher };
 }

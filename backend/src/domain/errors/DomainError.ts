@@ -51,9 +51,8 @@ export class ConflictError extends DomainError {
 /**
  * Internal retryable optimistic-concurrency error thrown when an ETag Precondition (412) collides.
  */
-export class ConcurrencyRetryError extends Error {
+export class ConcurrencyRetryError extends ConflictError {
   constructor(message = 'Concurrent modification detected; retryable') {
-    super(message);
-    this.name = 'ConcurrencyRetryError';
+    super(message, { reason: 'CONCURRENCY_CONFLICT' });
   }
 }

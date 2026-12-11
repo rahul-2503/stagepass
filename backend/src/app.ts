@@ -4,6 +4,8 @@ import { AuthService } from './application/AuthService';
 import { BookingService } from './application/BookingService';
 import { EventService } from './application/EventService';
 import { ITokenVerifier } from './domain/ports/IAuthGateway';
+import { IInventoryOutbox } from './domain/ports/IInventoryOutbox';
+import { LiveAvailabilityHub } from './infrastructure/live/LiveAvailabilityHub';
 import { AuthController } from './presentation/controllers/AuthController';
 import { BookingController } from './presentation/controllers/BookingController';
 import { EventController } from './presentation/controllers/EventController';
@@ -19,6 +21,8 @@ export interface AppDependencies {
   bookingService: BookingService;
   tokenVerifier: ITokenVerifier;
   corsOrigin: string;
+  inventoryOutbox?: IInventoryOutbox;
+  liveHub?: LiveAvailabilityHub;
 }
 
 /**
@@ -36,7 +40,11 @@ export function createApp(deps: AppDependencies): Express {
 
   const authenticate = createAuthMiddleware(deps.tokenVerifier);
   const authController = new AuthController(deps.authService);
-  const eventController = new EventController(deps.eventService);
+  const eventController = new EventController(
+    deps.eventService,
+    deps.inventoryOutbox,
+    deps.liveHub
+  );
   const bookingController = new BookingController(deps.bookingService);
 
   app.use('/api/auth', createAuthRoutes(authController));
