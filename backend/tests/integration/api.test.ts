@@ -11,7 +11,10 @@ import { IBookingRepository } from '../../src/domain/ports/IBookingRepository';
 import { IClock } from '../../src/domain/ports/IClock';
 import { User, AuthenticatedUser } from '../../src/domain/entities/User';
 import { Event, EventSearchCriteria } from '../../src/domain/entities/Event';
-import { Booking } from '../../src/domain/entities/Booking';
+import { Booking, BookingIntent } from '../../src/domain/entities/Booking';
+import { InventoryChangeEvent } from '../../src/domain/entities/InventoryChangeEvent';
+import { IInventoryOutbox } from '../../src/domain/ports/IInventoryOutbox';
+import { LiveAvailabilityHub } from '../../src/infrastructure/live/LiveAvailabilityHub';
 import { ConflictError, UnauthorizedError } from '../../src/domain/errors/DomainError';
 
 describe('REST API Integration (Express + Supertest)', () => {
@@ -20,6 +23,8 @@ describe('REST API Integration (Express + Supertest)', () => {
   let passwords: Map<string, string>;
   let events: Map<string, Event>;
   let bookings: Map<string, Booking>;
+  let intents: Map<string, BookingIntent>;
+  let outbox: InventoryChangeEvent[];
   let app: ReturnType<typeof createApp>;
 
   beforeEach(() => {
@@ -28,6 +33,8 @@ describe('REST API Integration (Express + Supertest)', () => {
     passwords = new Map();
     events = new Map();
     bookings = new Map();
+    intents = new Map();
+    outbox = [];
 
     const clock: IClock = { now: () => nowDate };
 
@@ -77,14 +84,33 @@ describe('REST API Integration (Express + Supertest)', () => {
       },
     };
 
+    const liveHub = new LiveAvailabilityHub();
+    const inventoryOutbox: IInventoryOutbox = {
+      findChangesSince: async (eventId, sinceVersion) =>
+        outbox
+          .filter((c) => c.eventId === eventId && c.version > sinceVersion)
+          .sort((a, b) => a.version - b.version),
+      findPendingDeliveries: async () =>
+        outbox.filter((c) => c.deliveryStatus === 'pending').sort((a, b) => a.version - b.version),
+      markDelivered: async (_eventId, changeId) => {
+        const item = outbox.find((c) => c.id === changeId);
+        if (item) item.deliveryStatus = 'delivered';
+      },
+    };
+
     const eventRepo: IEventRepository = {
-      findById: async (id) => events.get(id) ?? null,
+      findById: async (id) => {
+        const e = events.get(id);
+        return e && e.status !== 'archived' ? e : null;
+      },
+      findByIdIncludingArchived: async (id) => events.get(id) ?? null,
       findUpcoming: async (now) =>
         Array.from(events.values())
-          .filter((e) => new Date(e.dateTime) > now)
+          .filter((e) => e.status !== 'archived' && new Date(e.dateTime) > now)
           .sort((a, b) => new Date(a.dateTime).getTime() - new Date(b.dateTime).getTime()),
       search: async (criteria: EventSearchCriteria, now) =>
         Array.from(events.values()).filter((e) => {
+          if (e.status === 'archived') return false;
           if (!criteria.includePast && new Date(e.dateTime) <= now) return false;
           if (criteria.name && !e.name.toLowerCase().includes(criteria.name.toLowerCase())) return false;
           if (criteria.venue && !e.venue.toLowerCase().includes(criteria.venue.toLowerCase())) return false;
@@ -97,17 +123,8 @@ describe('REST API Integration (Express + Supertest)', () => {
         }),
       create: async (event) => {
         for (const existing of events.values()) {
-          if (existing.eventCode.toUpperCase() === event.eventCode.toUpperCase()) {
-            throw new ConflictError(`Event code '${event.eventCode}' already exists`);
-          }
-        }
-        events.set(event.id, event);
-        return event;
-      },
-      update: async (event) => {
-        for (const existing of events.values()) {
           if (
-            existing.id !== event.id &&
+            existing.status !== 'archived' &&
             existing.eventCode.toUpperCase() === event.eventCode.toUpperCase()
           ) {
             throw new ConflictError(`Event code '${event.eventCode}' already exists`);
@@ -116,11 +133,33 @@ describe('REST API Integration (Express + Supertest)', () => {
         events.set(event.id, event);
         return event;
       },
+      update: async (event, _prev, outboxEvent) => {
+        for (const existing of events.values()) {
+          if (
+            existing.status !== 'archived' &&
+            existing.id !== event.id &&
+            existing.eventCode.toUpperCase() === event.eventCode.toUpperCase()
+          ) {
+            throw new ConflictError(`Event code '${event.eventCode}' already exists`);
+          }
+        }
+        events.set(event.id, event);
+        if (outboxEvent) outbox.push(outboxEvent);
+        return event;
+      },
+      hasBookings: async (eventId) =>
+        Array.from(bookings.values()).some((b) => b.eventId === eventId),
+      archive: async (event, _releaseCode, outboxEvent) => {
+        events.set(event.id, event);
+        if (outboxEvent) outbox.push(outboxEvent);
+        return event;
+      },
       delete: async (id) => {
         events.delete(id);
       },
-      updateSeats: async (event) => {
+      updateSeats: async (event, options) => {
         events.set(event.id, event);
+        if (options?.outboxEvent) outbox.push(options.outboxEvent);
         return event;
       },
     };
@@ -131,21 +170,39 @@ describe('REST API Integration (Express + Supertest)', () => {
         Array.from(bookings.values())
           .filter((b) => b.userId === userId)
           .sort((a, b) => new Date(b.bookedAt).getTime() - new Date(a.bookedAt).getTime()),
-      createBookingAndDecrementSeats: async (booking, updatedEvent) => {
+      findByRequestKey: async (userId, requestKey) =>
+        intents.get(`${userId}:${requestKey}`) ?? null,
+      createBookingAndDecrementSeats: async (booking, updatedEvent, options) => {
         events.set(updatedEvent.id, updatedEvent);
         bookings.set(booking.id, booking);
+        if (options?.requestKey) {
+          intents.set(`${booking.userId}:${options.requestKey}`, {
+            id: `idem:${booking.userId}:${options.requestKey}`,
+            userId: booking.userId,
+            eventId: booking.eventId,
+            requestKey: options.requestKey,
+            tickets: booking.tickets,
+            expectedPrice: options.expectedPrice,
+            expectedScheduleRevision: options.expectedScheduleRevision,
+            booking,
+            createdAt: booking.bookedAt,
+          });
+        }
+        if (options?.outboxEvent) outbox.push(options.outboxEvent);
         return booking;
       },
-      cancelBookingAndRestoreSeats: async (cancelledBooking, updatedEvent) => {
+      cancelBookingAndRestoreSeats: async (cancelledBooking, updatedEvent, outboxEvent) => {
         events.set(updatedEvent.id, updatedEvent);
         bookings.set(cancelledBooking.id, cancelledBooking);
+        if (outboxEvent) outbox.push(outboxEvent);
         return cancelledBooking;
       },
     };
 
+    const publish = (change: InventoryChangeEvent) => liveHub.publish(change);
     const authService = new AuthService(userRepo, authGateway, clock, 'admin-secret');
-    const eventService = new EventService(eventRepo, clock);
-    const bookingService = new BookingService(bookingRepo, eventRepo, clock);
+    const eventService = new EventService(eventRepo, clock, publish);
+    const bookingService = new BookingService(bookingRepo, eventRepo, clock, publish);
 
     app = createApp({
       authService,
@@ -153,6 +210,8 @@ describe('REST API Integration (Express + Supertest)', () => {
       bookingService,
       tokenVerifier,
       corsOrigin: 'http://localhost:5173',
+      inventoryOutbox,
+      liveHub,
     });
   });
 
