@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { CosmosUserRepository } from '../../src/infrastructure/cosmos/CosmosUserRepository';
 import { CosmosEventRepository } from '../../src/infrastructure/cosmos/CosmosEventRepository';
 import { CosmosBookingRepository } from '../../src/infrastructure/cosmos/CosmosBookingRepository';
+import { CosmosInventoryOutbox } from '../../src/infrastructure/cosmos/CosmosInventoryOutbox';
 import { ConflictError } from '../../src/domain/errors/DomainError';
 import { Event } from '../../src/domain/entities/Event';
 import { Booking } from '../../src/domain/entities/Booking';
@@ -441,6 +442,33 @@ describe('Cosmos DB Repositories', () => {
       );
       expect(archived.status).toBe('archived');
       expect(deleteCodeMock).toHaveBeenCalledOnce();
+
+      // Verify CosmosInventoryOutbox queries and marks delivered
+      const outbox = new CosmosInventoryOutbox(eventsBookingsContainer as never);
+      eventsBookingsContainer.items.query
+        .mockReturnValueOnce({
+          fetchAll: vi.fn().mockResolvedValue({ resources: [outboxEvent] }),
+        })
+        .mockReturnValueOnce({
+          fetchAll: vi.fn().mockResolvedValue({ resources: [outboxEvent] }),
+        });
+
+      const changes = await outbox.findChangesSince('evt-1', 1);
+      expect(changes).toHaveLength(1);
+      expect(changes[0].version).toBe(2);
+
+      const pending = await outbox.findPendingDeliveries();
+      expect(pending).toHaveLength(1);
+
+      const replaceOutboxMock = vi.fn().mockResolvedValue({});
+      eventsBookingsContainer.item.mockReturnValue({
+        read: vi.fn().mockResolvedValue({ resource: { ...outboxEvent, deliveryStatus: 'pending' } }),
+        replace: replaceOutboxMock,
+      });
+      await outbox.markDelivered('evt-1', outboxEvent.id);
+      expect(replaceOutboxMock).toHaveBeenCalledWith(
+        expect.objectContaining({ id: outboxEvent.id, deliveryStatus: 'delivered' })
+      );
     });
   });
 });

@@ -1,7 +1,7 @@
-# StagePass Backend Test & Coverage Report
+# StagePass Backend Test, Concurrency & Coverage Report
 
 **Suite:** `stagepass-backend` (`vitest run --coverage`, V8 coverage provider)  
-**Test Run Status:** **6 / 6 test files passed — 53 / 53 tests passed**  
+**Test Run Status:** **7 / 7 test files passed — 71 / 71 tests passed**  
 **TypeScript Build (`tsc`):** Passed (`0` errors)
 
 ---
@@ -11,14 +11,15 @@
 | Test File | Scope | Passed | Failed |
 |---|---|---:|---:|
 | `tests/unit/AuthService.test.ts` | Registration, role secret enforcement, email normalization, rollback on DB failure, login & profile backfill | 10 | 0 |
-| `tests/unit/EventService.test.ts` | Event CRUD, unique `eventCode`, upcoming filter, multi-criteria search (including inclusive date-only `endDate`), `addSeats` | 12 | 0 |
-| `tests/unit/BookingService.test.ts` | Whole-number ticket checks, seat bounds, past-event guard, price snapshot, owner-only/pre-start/idempotent cancellation | 12 | 0 |
-| `tests/unit/CosmosRepositories.test.ts` | Parameterized Cosmos SQL queries, `event_codes` reservation & rollback, `TransactionalBatch` + ETag `IfMatch` concurrency | 9 | 0 |
+| `tests/unit/EventService.test.ts` | Event CRUD, versioning (`version`/`metadataVersion`/`scheduleRevision`), metadata safety, archiving, timezone search, idempotent `addSeats` | 17 | 0 |
+| `tests/unit/BookingService.test.ts` | Ticket validation, exact conflict details, contention retries, `requestKey` idempotency, quote/schedule guards, mid-retry clock check, archived cancellation | 18 | 0 |
+| `tests/unit/CosmosRepositories.test.ts` | Parameterized SQL, `event_codes` uniqueness, `TransactionalBatch` + `BOOKING_INTENT` + `INVENTORY_EVENT` outbox, archiving, `CosmosInventoryOutbox` | 10 | 0 |
 | `tests/unit/FirebaseAuthAdapter.test.ts` | Cloud & Auth Emulator endpoints, custom role claims, token verification, claim-failure rollback | 5 | 0 |
-| `tests/integration/api.test.ts` | Express + Supertest HTTP contracts, Bearer auth, Admin RBAC, `/search` route ordering, JSON/404 errors | 5 | 0 |
-| **Total** | | **53** | **0** |
+| `tests/integration/api.test.ts` | Express + Supertest HTTP contracts, Bearer auth, Admin RBAC, `Idempotency-Key` recovery, conflict details, `/changes`, archived cancel | 6 | 0 |
+| `tests/integration/concurrencyAndLive.test.ts` | Multi-instance barrier races (`1` seat, `2` seats, `3`-for-`2`), crash-before/after-commit recovery, SSE delivery (zero PII), double-cancel race, concurrent cancel+buy, concurrent admin `eventCode` collision, `50`-for-`10` surge balance | 5 | 0 |
+| **Total** | | **71** | **0** |
 
-> **Test Scope Note:** Automated unit and Express integration tests run with mocked Cosmos DB / Firebase SDKs and in-memory test doubles so the suite executes fast and deterministically without external network dependencies.
+> **Test Scope Note:** Unit tests and `api.test.ts` / `concurrencyAndLive.test.ts` run against deterministic mocked Cosmos/Firebase adapters and an atomic ETag-enforcing shared store across two Express instances. Live cloud persistence and contention timings were additionally measured separately against real Azure Cosmos DB (Section 3).
 
 ---
 
@@ -26,45 +27,58 @@
 
 | Metric | Covered | Total | Percentage |
 |---|---:|---:|---:|
-| **Statements** | 1,117 | 1,386 | **80.59%** |
-| **Branches** | 252 | 304 | **82.89%** |
-| **Functions** | 99 | 105 | **94.28%** |
-| **Lines** | 1,117 | 1,386 | **80.59%** |
+| **Statements** | 1,909 | 2,338 | **81.65%** |
+| **Branches** | 427 | 548 | **77.91%** |
+| **Functions** | 137 | 151 | **90.72%** |
+| **Lines** | 1,909 | 2,338 | **81.65%** |
 
-### Coverage by File
+### Key Module Breakdown
 
-| File | % Stmts | % Branch | % Funcs | % Lines |
-|---|---:|---:|---:|---:|
-| `src/app.ts` | 100.00% | 100.00% | 100.00% | 100.00% |
-| `src/container.ts` | 0.00% | 0.00% | 0.00% | 0.00% |
-| `src/application/AuthService.ts` | 100.00% | 96.15% | 100.00% | 100.00% |
-| `src/application/BookingService.ts` | 100.00% | 100.00% | 100.00% | 100.00% |
-| `src/application/EventService.ts` | 100.00% | 100.00% | 100.00% | 100.00% |
-| `src/application/validation.ts` | 97.87% | 95.23% | 100.00% | 97.87% |
-| `src/config/env.ts` | 0.00% | 0.00% | 0.00% | 0.00% |
-| `src/domain/errors/DomainError.ts` | 100.00% | 100.00% | 100.00% | 100.00% |
-| `src/infrastructure/auth/FirebaseAuthAdapter.ts` | 77.16% | 70.96% | 77.77% | 77.16% |
-| `src/infrastructure/clock/SystemClock.ts` | 0.00% | 0.00% | 0.00% | 0.00% |
-| `src/infrastructure/cosmos/CosmosBookingRepository.ts` | 95.57% | 66.66% | 100.00% | 95.57% |
-| `src/infrastructure/cosmos/CosmosDatabase.ts` | 0.00% | 0.00% | 0.00% | 0.00% |
-| `src/infrastructure/cosmos/CosmosEventRepository.ts` | 81.43% | 64.51% | 100.00% | 81.43% |
-| `src/infrastructure/cosmos/CosmosUserRepository.ts` | 92.45% | 53.33% | 100.00% | 92.45% |
-| `src/infrastructure/cosmos/cosmosHelpers.ts` | 97.59% | 83.33% | 100.00% | 97.59% |
-| `src/presentation/controllers/AuthController.ts` | 100.00% | 100.00% | 100.00% | 100.00% |
-| `src/presentation/controllers/BookingController.ts` | 82.35% | 70.00% | 100.00% | 82.35% |
-| `src/presentation/controllers/EventController.ts` | 100.00% | 100.00% | 100.00% | 100.00% |
-| `src/presentation/middlewares/authMiddleware.ts` | 86.11% | 84.61% | 100.00% | 86.11% |
-| `src/presentation/middlewares/errorHandler.ts` | 86.53% | 80.00% | 100.00% | 86.53% |
-| `src/presentation/routes/authRoutes.ts` | 100.00% | 100.00% | 100.00% | 100.00% |
-| `src/presentation/routes/bookingRoutes.ts` | 100.00% | 100.00% | 100.00% | 100.00% |
-| `src/presentation/routes/eventRoutes.ts` | 100.00% | 100.00% | 100.00% | 100.00% |
-| `src/presentation/validators/schemas.ts` | 100.00% | 100.00% | 100.00% | 100.00% |
+| Module | % Lines | % Branch | % Funcs |
+|---|---:|---:|---:|
+| `src/app.ts` | 100.00% | 100.00% | 100.00% |
+| `src/application/AuthService.ts` | 100.00% | 96.15% | 100.00% |
+| `src/application/EventService.ts` | 100.00% | 97.59% | 100.00% |
+| `src/application/BookingService.ts` | 96.48% | 79.48% | 100.00% |
+| `src/application/concurrency.ts` | 92.00% | 90.90% | 100.00% |
+| `src/application/inventoryEvents.ts` | 100.00% | 80.00% | 100.00% |
+| `src/application/validation.ts` | 93.12% | 88.37% | 100.00% |
+| `src/domain/errors/DomainError.ts` | 100.00% | 100.00% | 100.00% |
+| `src/infrastructure/cosmos/CosmosBookingRepository.ts` | 92.50% | 66.66% | 100.00% |
+| `src/infrastructure/cosmos/CosmosInventoryOutbox.ts` | 86.95% | 77.77% | 100.00% |
+| `src/infrastructure/cosmos/CosmosUserRepository.ts` | 92.45% | 53.33% | 100.00% |
+| `src/infrastructure/cosmos/cosmosHelpers.ts` | 91.97% | 59.57% | 91.66% |
+| `src/infrastructure/live/LiveAvailabilityHub.ts` | 70.23% | 83.33% | 63.63% |
+| `src/presentation/middlewares/errorHandler.ts` | 100.00% | 92.85% | 100.00% |
+| `src/presentation/routes/*` & `validators/schemas.ts` | 100.00% | 100.00% | 100.00% |
 
 ---
 
-## 3. Live Azure Cosmos DB + Firebase Auth Verification
+## 3. Live Azure Cosmos DB Contention & Latency Benchmark
 
-Verified manually against live **Azure Cosmos DB** (`stagepass-cosmos-2612`, database `stagepass_db`, `400 RU/s` shared throughput) and **Firebase Auth Emulator** (`127.0.0.1:9099`):
+Executed via `npx tsx src/scripts/benchmarkContention.ts` against:
+* **Network & Environment:** Local Express server (`http://localhost:5000`, Node v22.19.0) connecting over broadband HTTPS to **Azure Cosmos DB `stagepass-cosmos-2612` (Central India, `400 RU/s` Free Tier shared database throughput)** + local Firebase Auth Emulator (`127.0.0.1:9099`).
 
-1. `npm run seed` created `admin@stagepass.dev`, `user@stagepass.dev`, and 4 future events (`CON-2027-01`, `CNF-2027-02`, `SPT-2027-03`, `THR-2027-04`).
-2. Verified live HTTP flows: `GET /api/health`, `POST /api/auth/login` (admin & user), `GET /api/events`, `GET /api/events/search`, `POST /api/events/:id/book` (Cosmos DB `TransactionalBatch` seat decrement), `GET /api/bookings/me`, `POST /api/bookings/:id/cancel` (seat restoration), and Admin `POST` / `add-seats` / `PUT` / `DELETE` lifecycle.
+### A. 20 Concurrent 1-Ticket Races (`n = 20` trials, 2 buyers per 1 remaining ticket)
+* **Correctness:** **20 wins (`201`)**, **20 conflicts (`409`)**, **0 errors/timeouts** (`100%` mutual exclusion).
+* **Conflict Response Latency (losing buyer HTTP request → `409` JSON):**
+  * `p50`: **207.44 ms**
+  * `p95`: **345.08 ms**
+  * `p99`: **519.04 ms**
+  * `max`: **519.04 ms**
+  * Missed `250 ms` target: **5 / 20** (attributable to local-to-Central-India internet RTT + second read/retry hop after ETag `412`).
+* **Live SSE Availability Delivery (`GET /api/events/:id/stream` observer):**
+  * `p50`: **51.69 ms**
+  * `p95`: **112.38 ms**
+  * `p99`: **197.09 ms**
+  * `max`: **197.09 ms**
+  * Missed `500 ms` target: **0 / 20**.
+
+### B. 50 Concurrent 1-Ticket Requests Against 10 Available Tickets (`n = 50` simultaneous requests)
+* **Outcomes:** **`201 Created`: 10**, **`409 Conflict`: 40**, **errors/timeouts: 0**.
+* **Inventory Balance:** Remaining seats = **`0`**, confirmed tickets = **`10`** (`10 + 0 = 10`).
+* **End-to-End Request Latency under 50-way Contention (`400 RU/s` shared Cosmos DB):**
+  * `p50`: **1650.27 ms**
+  * `p95`: **2126.19 ms**
+  * `p99`: **2130.08 ms**
+  * `max`: **2130.08 ms**
