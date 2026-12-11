@@ -7,7 +7,7 @@ import { ConcurrencyRetryError, ConflictError } from '../domain/errors/DomainErr
 export async function retryOnConcurrency<T>(
   operation: () => Promise<T>,
   exhaustedMessage: string,
-  maxAttempts = 8
+  maxAttempts = 20
 ): Promise<T> {
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     try {
