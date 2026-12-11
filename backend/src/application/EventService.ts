@@ -2,13 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { Event, EventSearchCriteria } from '../domain/entities/Event';
 import { InventoryChangeEvent } from '../domain/entities/InventoryChangeEvent';
 import {
-  ConcurrencyRetryError,
   ConflictError,
   NotFoundError,
   ValidationError,
 } from '../domain/errors/DomainError';
 import { IClock } from '../domain/ports/IClock';
 import { IEventRepository } from '../domain/ports/IEventRepository';
+import { retryOnConcurrency } from './concurrency';
 import { buildInventoryChangeEvent } from './inventoryEvents';
 import {
   DEFAULT_VENUE_TIME_ZONE,
@@ -35,7 +35,10 @@ export type UpdateEventInput = Partial<CreateEventInput> & {
   expectedVersion?: number;
 };
 
-const MAX_CONCURRENCY_RETRIES = 5;
+export interface AddSeatsOptions {
+  requestKey?: string;
+  actorId?: string;
+}
 
 /**
  * Application service managing event lifecycle, uniqueness rules, search, versioning, and seat additions.
@@ -118,7 +121,7 @@ export class EventService {
   }
 
   async updateEvent(id: string, input: UpdateEventInput): Promise<Event> {
-    for (let attempt = 0; attempt < MAX_CONCURRENCY_RETRIES; attempt++) {
+    return retryOnConcurrency(async () => {
       const existing = await this.getEventById(id);
       const currentMetadataVersion = existing.metadataVersion ?? 1;
 
@@ -165,23 +168,14 @@ export class EventService {
       };
       const outboxEvent = buildInventoryChangeEvent(updated, nowIso);
 
-      try {
-        const saved = await this.eventRepo.update(
-          updated,
-          codeChanged ? existing.eventCode : undefined,
-          outboxEvent
-        );
-        this.emitChange(outboxEvent);
-        return saved;
-      } catch (error) {
-        if (error instanceof ConcurrencyRetryError && attempt < MAX_CONCURRENCY_RETRIES - 1) {
-          continue;
-        }
-        throw error;
-      }
-    }
-
-    throw new ConflictError('Event was modified concurrently; please reload and try again.');
+      const saved = await this.eventRepo.update(
+        updated,
+        codeChanged ? existing.eventCode : undefined,
+        outboxEvent
+      );
+      this.emitChange(outboxEvent);
+      return saved;
+    }, 'Event was modified concurrently; please reload and try again.');
   }
 
   async deleteEvent(id: string): Promise<void> {
@@ -216,22 +210,49 @@ export class EventService {
     );
   }
 
-  async addSeats(id: string, seats: number): Promise<Event> {
+  async addSeats(id: string, seats: number, options?: AddSeatsOptions): Promise<Event> {
     const validSeats = requireWholeNumber(seats, 'Seats', 1);
-    const existing = await this.getEventById(id);
-    const nowIso = this.clock.now().toISOString();
+    const requestKey = options?.requestKey?.trim() || undefined;
+    const actorId = options?.actorId ?? 'admin';
 
-    const updated: Event = {
-      ...existing,
-      seatsAvailable: existing.seatsAvailable + validSeats,
-      version: (existing.version ?? 1) + 1,
-      updatedAt: nowIso,
-    };
-    const outboxEvent = buildInventoryChangeEvent(updated, nowIso);
+    return retryOnConcurrency(async () => {
+      if (requestKey && this.eventRepo.findSeatAdditionByRequestKey) {
+        const existingAddition = await this.eventRepo.findSeatAdditionByRequestKey(
+          actorId,
+          id,
+          requestKey
+        );
+        if (existingAddition) {
+          if (existingAddition.seatsAdded !== validSeats) {
+            throw new ConflictError(
+              'Request key cannot be reused with a different seat count.',
+              { reason: 'IDEMPOTENCY_MISMATCH', requestKey }
+            );
+          }
+          return existingAddition.event;
+        }
+      }
 
-    const saved = await this.eventRepo.updateSeats(updated, { outboxEvent });
-    this.emitChange(outboxEvent);
-    return saved;
+      const existing = await this.getEventById(id);
+      const nowIso = this.clock.now().toISOString();
+
+      const updated: Event = {
+        ...existing,
+        seatsAvailable: existing.seatsAvailable + validSeats,
+        version: (existing.version ?? 1) + 1,
+        updatedAt: nowIso,
+      };
+      const outboxEvent = buildInventoryChangeEvent(updated, nowIso);
+
+      const saved = await this.eventRepo.updateSeats(updated, {
+        requestKey,
+        actorId,
+        addedSeats: validSeats,
+        outboxEvent,
+      });
+      this.emitChange(outboxEvent);
+      return saved;
+    }, 'Event capacity changed concurrently; please retry');
   }
 
   private validateEventFields(input: CreateEventInput): Required<CreateEventInput> {
