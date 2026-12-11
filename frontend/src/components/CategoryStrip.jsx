@@ -3,16 +3,16 @@ import { ArrowRight } from 'lucide-react';
 import { CATEGORY_THEMES } from '../utils/posterThemes';
 
 const CATEGORIES = [
-  { key: 'concert', num: '01', title: 'Concerts', tagline: 'Arena tours & acoustic nights' },
-  { key: 'conference', num: '02', title: 'Conferences', tagline: 'Tech summits & workshops' },
-  { key: 'sports', num: '03', title: 'Sports', tagline: 'Live stadium showdowns' },
-  { key: 'theatre', num: '04', title: 'Theatre', tagline: 'Modern drama & stage craft' },
+  { key: 'concert', num: '01', title: 'Concerts', tagline: 'Philharmonic & acoustic nights' },
+  { key: 'conference', num: '02', title: 'Conferences', tagline: 'Architectural salons & summits' },
+  { key: 'sports', num: '03', title: 'Sports', tagline: 'Floodlit stadium premieres' },
+  { key: 'theatre', num: '04', title: 'Theatre', tagline: 'Modern stage & dramaturgy' },
 ];
 
 export function CategoryStrip({ activeCategory, onSelectCategory }) {
   return (
-    <section aria-label="Event categories" className="mx-auto max-w-7xl px-4 pt-6 sm:px-6 lg:px-8">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+    <section aria-label="Event categories" className="border-y border-[#E4DFD6] bg-[#FAF9F6]">
+      <div className="mx-auto grid max-w-7xl grid-cols-2 divide-y divide-[#E4DFD6] sm:divide-y-0 sm:divide-x lg:grid-cols-4">
         {CATEGORIES.map((cat) => {
           const theme = CATEGORY_THEMES[cat.key];
           const isSelected = activeCategory.toLowerCase() === cat.key;
@@ -21,21 +21,34 @@ export function CategoryStrip({ activeCategory, onSelectCategory }) {
               key={cat.key}
               type="button"
               onClick={() => onSelectCategory(isSelected ? '' : cat.key)}
-              className={`group flex items-center justify-between rounded-2xl p-4 text-left transition duration-200 hover:-translate-y-0.5 ${theme.bg} ${theme.text} ${
-                isSelected ? 'ring-4 ring-[#141413] ring-offset-2 ring-offset-[#F4F1EA]' : 'shadow-sm'
+              className={`group relative flex items-center justify-between px-6 py-5 text-left transition duration-300 ${
+                isSelected ? 'bg-[#0F0F0F] text-[#FAF9F6]' : 'bg-[#FAF9F6] text-[#0F0F0F] hover:bg-[#F2EFE9]'
               }`}
             >
               <div>
-                <span className={`inline-block rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${theme.accentTag}`}>
-                  {cat.num} · {cat.title}
-                </span>
-                <p className="font-display mt-2 text-sm font-bold leading-snug sm:text-base">
+                <p
+                  className={`text-[10px] font-medium uppercase tracking-[0.24em] ${
+                    isSelected ? 'text-[#C5A869]' : 'text-[#8E887E]'
+                  }`}
+                >
+                  {theme.roman} · {cat.title}
+                </p>
+                <p className="font-serif mt-1.5 text-lg font-normal leading-snug">
                   {cat.tagline}
                 </p>
               </div>
-              <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition group-hover:translate-x-0.5 ${theme.tagBg}`}>
-                <ArrowRight className="h-4 w-4" />
-              </span>
+
+              <ArrowRight
+                className={`h-4 w-4 shrink-0 transition-transform duration-300 group-hover:translate-x-1 ${
+                  isSelected ? 'text-[#C5A869]' : 'text-[#6B6760]'
+                }`}
+              />
+
+              <span
+                className={`absolute bottom-0 left-0 h-[2px] bg-[#C5A869] transition-all duration-300 ${
+                  isSelected ? 'w-full' : 'w-0 group-hover:w-full'
+                }`}
+              />
             </button>
           );
         })}

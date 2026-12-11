@@ -1,9 +1,8 @@
 import React, { useRef, useState } from 'react';
-import { Edit3, Plus, PlusCircle, RefreshCw, Trash2 } from 'lucide-react';
+import { Edit3, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { ApiError, api } from '../services/api';
 import { formatEventDateTime, formatPrice } from '../utils/formatters';
 import { getCategoryTheme } from '../utils/posterThemes';
-import { CategoryPosterArt } from './EditorialIllustrations';
 
 function toDatetimeLocalValue(iso) {
   if (!iso) return '';
@@ -150,22 +149,17 @@ export function AdminStudioView({ token, events, onRefresh, onEventUpdated }) {
     if (!seatRequestKeysRef.current[eventId]) {
       seatRequestKeysRef.current[eventId] = createKey();
     }
+    const requestKey = seatRequestKeysRef.current[eventId];
 
     setFormError('');
     setFeedback('');
     try {
-      const res = await api.addSeats(
-        token,
-        eventId,
-        seats,
-        seatRequestKeysRef.current[eventId]
-      );
+      const res = await api.addSeats(token, eventId, seats, requestKey);
       delete seatRequestKeysRef.current[eventId];
       onEventUpdated?.(res.event);
-      setFeedback(`Added ${seats} seats to ${res.event.eventCode} (now ${res.event.seatsAvailable}).`);
-      await onRefresh();
+      setFeedback(`Added ${seats} seats to "${res.event.name}" (${res.event.seatsAvailable} available).`);
     } catch (err) {
-      setFormError(err.message || 'Could not add seats');
+      setFormError(err.message || 'Failed to add seats');
     }
   };
 
@@ -173,54 +167,65 @@ export function AdminStudioView({ token, events, onRefresh, onEventUpdated }) {
     setFormError('');
     setFeedback('');
     try {
-      await api.deleteEvent(token, evt.id);
-      setFeedback(
-        `Removed "${evt.name}" from upcoming discovery (existing bookings stay cancellable until start).`
-      );
+      const res = await api.deleteEvent(token, evt.id);
       if (editingEvent?.id === evt.id) {
         resetForm();
       }
       await onRefresh();
+      setFeedback(
+        res.archived
+          ? `Removed "${evt.name}" from public listings (existing bookings archived for holders).`
+          : `Removed "${evt.name}".`
+      );
     } catch (err) {
-      setFormError(err.message || 'Could not remove event');
+      setFormError(err.message || 'Failed to delete event');
     }
   };
 
   return (
-    <section className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
-      {/* Bold Deep Indigo Organizer Banner with Live 3D Art */}
-      <div className="flex flex-col items-center justify-between gap-6 overflow-hidden rounded-3xl bg-[#2D105A] px-8 py-6 text-white shadow-xl md:flex-row">
-        <div className="max-w-lg">
-          <span className="inline-block rounded bg-[#FF6E8D] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-widest text-[#1D083B]">
-            Admin Studio
-          </span>
-          <h1 className="font-display mt-2 text-3xl font-bold tracking-tight">
+    <section className="mx-auto max-w-7xl space-y-8 px-5 py-8 sm:px-8">
+      {/* Dark Architectural Organizer Masthead */}
+      <div className="relative overflow-hidden bg-[#0D0D0D] px-8 py-9 text-[#FAF9F6]">
+        <img
+          src={previewTheme.image}
+          alt={form.category}
+          className="absolute inset-0 h-full w-full object-cover object-center opacity-30"
+        />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0D0D0D] via-[#0D0D0D]/85 to-transparent" />
+
+        <div className="relative z-10 max-w-xl">
+          <p className="text-[10px] font-medium uppercase tracking-[0.28em] text-[#C5A869]">
+            Atelier Administration · Concurrency-Safe Studio
+          </p>
+          <h1 className="font-serif mt-2 text-4xl font-normal tracking-[-0.01em]">
             StagePass Organizer Studio
           </h1>
-          <p className="mt-2 text-xs leading-relaxed text-[#D6C5F4] sm:text-sm">
-            Create vibrant shows, update titles or prices without overwriting live bookings, add
-            seats with retry safety, and archive sold shows cleanly.
+          <p className="mt-2.5 text-xs leading-relaxed text-[#D0CAC0] sm:text-sm">
+            Curate new performances, adjust pricing or schedules without overwriting live seat sales,
+            expand venue capacities with retry protection, and archive concluded shows.
           </p>
         </div>
-        <CategoryPosterArt category={form.category} className="h-32 w-56 shrink-0" />
       </div>
 
       {feedback && (
-        <p role="status" className="rounded-2xl bg-[#73EFE0] px-4 py-3 text-xs font-bold text-[#0E2422]">
+        <p
+          role="status"
+          className="border-l-2 border-[#B89B5E] bg-[#F2EFE9] px-5 py-3.5 text-xs font-medium text-[#0F0F0F]"
+        >
           {feedback}
         </p>
       )}
       {formError && (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#EE4D1E]/15 px-4 py-3 text-xs font-bold text-[#B92B07]"
+          className="flex flex-wrap items-center justify-between gap-3 border-l-2 border-[#7A1F28] bg-[#7A1F28]/5 px-5 py-3.5 text-xs font-medium text-[#7A1F28]"
         >
           <span>{formError}</span>
           {conflictEvent && (
             <button
               type="button"
               onClick={() => void reloadConflictSnapshot()}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#141413] px-3.5 py-1.5 text-[11px] font-bold text-white hover:bg-[#EE4D1E]"
+              className="inline-flex items-center gap-1.5 border border-[#0F0F0F] bg-[#0F0F0F] px-3.5 py-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#FAF9F6] hover:bg-transparent hover:text-[#0F0F0F]"
             >
               <RefreshCw className="h-3 w-3" />
               Reload Latest Details
@@ -230,30 +235,30 @@ export function AdminStudioView({ token, events, onRefresh, onEventUpdated }) {
       )}
 
       <div className="grid gap-8 lg:grid-cols-12">
-        {/* Create / Edit Form + Live Poster Preview */}
-        <div className="space-y-4 lg:col-span-5">
-          <form
-            onSubmit={handleSubmit}
-            className="rounded-3xl border border-[#DED9CE] bg-white p-6 shadow-sm"
-          >
-            <div className="flex items-center justify-between border-b border-[#DED9CE] pb-3">
-              <h2 className="font-display text-xl font-bold text-[#141413]">
+        {/* Left: Underline Studio Form & Live Editorial Preview */}
+        <div className="space-y-6 lg:col-span-5">
+          <form onSubmit={handleSubmit} className="border border-[#E4DFD6] bg-white p-7">
+            <div className="flex items-center justify-between border-b border-[#E4DFD6] pb-4">
+              <h2 className="font-serif text-2xl font-normal text-[#0F0F0F]">
                 {editingEvent ? `Edit ${editingEvent.eventCode}` : 'Create New Show'}
               </h2>
               {editingEvent && (
                 <button
                   type="button"
                   onClick={resetForm}
-                  className="text-xs font-bold text-[#EE4D1E] hover:underline"
+                  className="text-[11px] font-medium uppercase tracking-[0.16em] text-[#7A1F28] underline underline-offset-4"
                 >
                   Cancel Edit
                 </button>
               )}
             </div>
 
-            <div className="mt-4 grid gap-3.5 sm:grid-cols-2">
+            <div className="mt-5 grid gap-5 sm:grid-cols-2">
               <div>
-                <label htmlFor="admin-code" className="block text-[11px] font-bold text-[#5C5B57]">
+                <label
+                  htmlFor="admin-code"
+                  className="block text-[10px] font-medium uppercase tracking-[0.2em] text-[#7A756D]"
+                >
                   Event Code
                 </label>
                 <input
@@ -265,28 +270,31 @@ export function AdminStudioView({ token, events, onRefresh, onEventUpdated }) {
                     setCodeError('');
                   }}
                   placeholder="CON-2027-09"
-                  className={`mt-1 w-full rounded-xl border px-3 py-2 text-xs text-[#141413] focus:outline-none ${
+                  className={`mt-1.5 w-full border-0 border-b bg-transparent py-2 text-xs text-[#0F0F0F] placeholder:text-[#A39E94] focus:outline-none ${
                     codeError
-                      ? 'border-[#EE4D1E] bg-[#EE4D1E]/5'
-                      : 'border-[#DED9CE] bg-[#F4F1EA]/60 focus:border-[#2D105A] focus:bg-white'
+                      ? 'border-[#7A1F28]'
+                      : 'border-[#D2CCC0] focus:border-[#0F0F0F]'
                   }`}
                 />
                 {codeError && (
-                  <p id="admin-code-error" role="alert" className="mt-1 text-[11px] font-bold text-[#B92B07]">
+                  <p id="admin-code-error" role="alert" className="mt-1.5 text-[11px] font-medium text-[#7A1F28]">
                     {codeError}
                   </p>
                 )}
               </div>
 
               <div>
-                <label htmlFor="admin-category" className="block text-[11px] font-bold text-[#5C5B57]">
+                <label
+                  htmlFor="admin-category"
+                  className="block text-[10px] font-medium uppercase tracking-[0.2em] text-[#7A756D]"
+                >
                   Category
                 </label>
                 <select
                   id="admin-category"
                   value={form.category}
                   onChange={(e) => setForm({ ...form, category: e.target.value })}
-                  className="mt-1 w-full rounded-xl border border-[#DED9CE] bg-[#F4F1EA]/60 px-3 py-2 text-xs text-[#141413] focus:border-[#2D105A] focus:bg-white focus:outline-none"
+                  className="mt-1.5 w-full border-0 border-b border-[#D2CCC0] bg-transparent py-2 text-xs text-[#0F0F0F] focus:border-[#0F0F0F] focus:outline-none"
                 >
                   <option value="concert">Concert</option>
                   <option value="conference">Conference</option>
@@ -296,7 +304,10 @@ export function AdminStudioView({ token, events, onRefresh, onEventUpdated }) {
               </div>
 
               <div className="sm:col-span-2">
-                <label htmlFor="admin-name" className="block text-[11px] font-bold text-[#5C5B57]">
+                <label
+                  htmlFor="admin-name"
+                  className="block text-[10px] font-medium uppercase tracking-[0.2em] text-[#7A756D]"
+                >
                   Event Name
                 </label>
                 <input
@@ -305,12 +316,15 @@ export function AdminStudioView({ token, events, onRefresh, onEventUpdated }) {
                   value={form.name}
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
                   placeholder="Symphony Under the Stars"
-                  className="mt-1 w-full rounded-xl border border-[#DED9CE] bg-[#F4F1EA]/60 px-3 py-2 text-xs text-[#141413] focus:border-[#2D105A] focus:bg-white focus:outline-none"
+                  className="mt-1.5 w-full border-0 border-b border-[#D2CCC0] bg-transparent py-2 text-xs text-[#0F0F0F] placeholder:text-[#A39E94] focus:border-[#0F0F0F] focus:outline-none"
                 />
               </div>
 
               <div className="sm:col-span-2">
-                <label htmlFor="admin-venue" className="block text-[11px] font-bold text-[#5C5B57]">
+                <label
+                  htmlFor="admin-venue"
+                  className="block text-[10px] font-medium uppercase tracking-[0.2em] text-[#7A756D]"
+                >
                   Venue
                 </label>
                 <input
@@ -319,12 +333,15 @@ export function AdminStudioView({ token, events, onRefresh, onEventUpdated }) {
                   value={form.venue}
                   onChange={(e) => setForm({ ...form, venue: e.target.value })}
                   placeholder="Jio World Garden, Mumbai"
-                  className="mt-1 w-full rounded-xl border border-[#DED9CE] bg-[#F4F1EA]/60 px-3 py-2 text-xs text-[#141413] focus:border-[#2D105A] focus:bg-white focus:outline-none"
+                  className="mt-1.5 w-full border-0 border-b border-[#D2CCC0] bg-transparent py-2 text-xs text-[#0F0F0F] placeholder:text-[#A39E94] focus:border-[#0F0F0F] focus:outline-none"
                 />
               </div>
 
               <div>
-                <label htmlFor="admin-datetime" className="block text-[11px] font-bold text-[#5C5B57]">
+                <label
+                  htmlFor="admin-datetime"
+                  className="block text-[10px] font-medium uppercase tracking-[0.2em] text-[#7A756D]"
+                >
                   Date &amp; Time
                 </label>
                 <input
@@ -333,19 +350,22 @@ export function AdminStudioView({ token, events, onRefresh, onEventUpdated }) {
                   required
                   value={form.dateTime}
                   onChange={(e) => setForm({ ...form, dateTime: e.target.value })}
-                  className="mt-1 w-full rounded-xl border border-[#DED9CE] bg-[#F4F1EA]/60 px-3 py-2 text-xs text-[#141413] focus:border-[#2D105A] focus:bg-white focus:outline-none"
+                  className="mt-1.5 w-full border-0 border-b border-[#D2CCC0] bg-transparent py-2 text-xs text-[#0F0F0F] focus:border-[#0F0F0F] focus:outline-none"
                 />
               </div>
 
               <div>
-                <label htmlFor="admin-tz" className="block text-[11px] font-bold text-[#5C5B57]">
+                <label
+                  htmlFor="admin-tz"
+                  className="block text-[10px] font-medium uppercase tracking-[0.2em] text-[#7A756D]"
+                >
                   Venue Time Zone
                 </label>
                 <select
                   id="admin-tz"
                   value={form.venueTimeZone}
                   onChange={(e) => setForm({ ...form, venueTimeZone: e.target.value })}
-                  className="mt-1 w-full rounded-xl border border-[#DED9CE] bg-[#F4F1EA]/60 px-3 py-2 text-xs text-[#141413] focus:border-[#2D105A] focus:bg-white focus:outline-none"
+                  className="mt-1.5 w-full border-0 border-b border-[#D2CCC0] bg-transparent py-2 text-xs text-[#0F0F0F] focus:border-[#0F0F0F] focus:outline-none"
                 >
                   <option value="Asia/Kolkata">Asia/Kolkata (IST)</option>
                   <option value="UTC">UTC</option>
@@ -355,7 +375,10 @@ export function AdminStudioView({ token, events, onRefresh, onEventUpdated }) {
               </div>
 
               <div>
-                <label htmlFor="admin-price" className="block text-[11px] font-bold text-[#5C5B57]">
+                <label
+                  htmlFor="admin-price"
+                  className="block text-[10px] font-medium uppercase tracking-[0.2em] text-[#7A756D]"
+                >
                   Ticket Price (₹)
                 </label>
                 <input
@@ -367,13 +390,16 @@ export function AdminStudioView({ token, events, onRefresh, onEventUpdated }) {
                   value={form.ticketPrice}
                   onChange={(e) => setForm({ ...form, ticketPrice: e.target.value })}
                   placeholder="1499"
-                  className="mt-1 w-full rounded-xl border border-[#DED9CE] bg-[#F4F1EA]/60 px-3 py-2 text-xs text-[#141413] focus:border-[#2D105A] focus:bg-white focus:outline-none"
+                  className="mt-1.5 w-full border-0 border-b border-[#D2CCC0] bg-transparent py-2 text-xs text-[#0F0F0F] placeholder:text-[#A39E94] focus:border-[#0F0F0F] focus:outline-none"
                 />
               </div>
 
               {!editingEvent ? (
                 <div>
-                  <label htmlFor="admin-seats" className="block text-[11px] font-bold text-[#5C5B57]">
+                  <label
+                    htmlFor="admin-seats"
+                    className="block text-[10px] font-medium uppercase tracking-[0.2em] text-[#7A756D]"
+                  >
                     Initial Seats
                   </label>
                   <input
@@ -384,12 +410,14 @@ export function AdminStudioView({ token, events, onRefresh, onEventUpdated }) {
                     value={form.seatsAvailable}
                     onChange={(e) => setForm({ ...form, seatsAvailable: e.target.value })}
                     placeholder="100"
-                    className="mt-1 w-full rounded-xl border border-[#DED9CE] bg-[#F4F1EA]/60 px-3 py-2 text-xs text-[#141413] focus:border-[#2D105A] focus:bg-white focus:outline-none"
+                    className="mt-1.5 w-full border-0 border-b border-[#D2CCC0] bg-transparent py-2 text-xs text-[#0F0F0F] placeholder:text-[#A39E94] focus:border-[#0F0F0F] focus:outline-none"
                   />
                 </div>
               ) : (
-                <div className="flex flex-col justify-center rounded-xl bg-[#F4F1EA] px-3 py-2 text-[11px] text-[#5C5B57]">
-                  <span>Live Seats: <strong>{editingEvent.seatsAvailable}</strong></span>
+                <div className="flex flex-col justify-center border border-[#E4DFD6] bg-[#FAF9F6] px-3 py-2 text-[11px] text-[#5E5B55]">
+                  <span>
+                    Live Seats: <strong className="text-[#0F0F0F]">{editingEvent.seatsAvailable}</strong>
+                  </span>
                   <span>Metadata rev: v{editingEvent.metadataVersion ?? 1}</span>
                 </div>
               )}
@@ -398,67 +426,75 @@ export function AdminStudioView({ token, events, onRefresh, onEventUpdated }) {
             <button
               type="submit"
               disabled={saving}
-              className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#2D105A] px-5 py-2.5 text-xs font-bold text-white transition hover:bg-[#EE4D1E] disabled:opacity-60"
+              style={{ '--atelier-fill': '#B89B5E' }}
+              className="btn-atelier mt-7 inline-flex w-full items-center justify-center gap-2 bg-[#0F0F0F] px-5 py-3 text-[11px] font-semibold uppercase tracking-[0.22em] text-[#FAF9F6] hover:text-[#0F0F0F] disabled:opacity-60"
             >
-              <PlusCircle className="h-4 w-4" />
               {saving ? 'Saving...' : editingEvent ? 'Save Metadata Changes' : 'Publish New Show'}
             </button>
           </form>
 
-          {/* Live Poster Preview Tile */}
-          <div className={`rounded-3xl p-5 shadow-md transition-colors ${previewTheme.bg} ${previewTheme.text}`}>
-            <span className={`inline-block rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${previewTheme.accentTag}`}>
-              Live Poster Preview · {form.category}
-            </span>
-            <p className="font-display mt-2 text-lg font-bold">
-              {form.name || 'Your New Event Title'}
-            </p>
-            <p className={`text-xs ${previewTheme.subtext}`}>
-              {form.venue || 'Venue & City'} · {form.ticketPrice ? formatPrice(form.ticketPrice) : '₹0'}
-            </p>
+          {/* Editorial Lookbook Preview Tile */}
+          <div className="relative overflow-hidden border border-[#E4DFD6] bg-[#0F0F0F] p-6 text-[#FAF9F6]">
+            <img
+              src={previewTheme.image}
+              alt={form.category}
+              className="absolute inset-0 h-full w-full object-cover object-center opacity-45"
+            />
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/45 to-black/65" />
+            <div className="relative z-10">
+              <p className="text-[10px] font-medium uppercase tracking-[0.24em] text-[#C5A869]">
+                Lookbook Preview · {form.category}
+              </p>
+              <p className="font-serif mt-2 text-2xl font-normal">
+                {form.name || 'Untitled Performance'}
+              </p>
+              <p className="mt-1 text-xs text-[#D6D0C6]">
+                {form.venue || 'Venue & City'} · {form.ticketPrice ? formatPrice(form.ticketPrice) : '₹0'}
+              </p>
+            </div>
           </div>
         </div>
 
-        {/* Manage Live Shows */}
-        <div className="space-y-3.5 lg:col-span-7">
+        {/* Right: Manage Existing Season Performances */}
+        <div className="space-y-4 lg:col-span-7">
           {events.map((evt) => {
             const { formatted, zoneLabel } = formatEventDateTime(evt.dateTime, evt.venueTimeZone);
-            const t = getCategoryTheme(evt.category);
             return (
               <div
                 key={evt.id}
-                className="rounded-3xl border border-[#DED9CE] bg-white p-5 shadow-sm transition hover:shadow-md"
+                data-testid="admin-event-row"
+                className="border border-[#E4DFD6] bg-white p-6 transition hover:border-[#0F0F0F]/45"
               >
-                <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex flex-wrap items-start justify-between gap-4">
                   <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${t.bg} ${t.text}`}>
+                    <div className="flex flex-wrap items-center gap-2.5 text-[10px] font-medium uppercase tracking-[0.2em]">
+                      <span className="bg-[#0F0F0F] px-2.5 py-1 text-[#FAF9F6]">
                         {evt.category}
                       </span>
-                      <span className="font-mono text-[11px] font-bold text-[#2D105A]">
-                        {evt.eventCode}
-                      </span>
-                      <span className="rounded-full bg-[#F4F1EA] px-2 py-0.5 text-[10px] font-semibold text-[#5C5B57]">
+                      <span className="text-[#8E887E]">{evt.eventCode}</span>
+                      <span className="border border-[#E4DFD6] px-2 py-0.5 text-[#5E5B55]">
                         v{evt.version ?? 1} · meta v{evt.metadataVersion ?? 1}
                       </span>
                     </div>
-                    <h3 className="font-display mt-1.5 text-lg font-bold text-[#141413]">{evt.name}</h3>
-                    <p className="text-xs text-[#5C5B57]">
+                    <h3 className="font-serif mt-2.5 text-2xl font-normal text-[#0F0F0F]">
+                      {evt.name}
+                    </h3>
+                    <p className="mt-1 text-xs text-[#5E5B55]">
                       {evt.venue} · {formatted} ({zoneLabel})
                     </p>
                   </div>
 
                   <div className="text-right">
-                    <p className="font-display text-lg font-bold text-[#141413]">
+                    <p className="font-serif text-2xl font-medium text-[#0F0F0F]">
                       {formatPrice(evt.ticketPrice)}
                     </p>
-                    <p className="text-xs font-extrabold text-[#0E2422]">
+                    <p className="mt-0.5 text-xs font-medium text-[#7A756D]">
                       {evt.seatsAvailable} seats left
                     </p>
                   </div>
                 </div>
 
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#DED9CE] pt-3">
+                <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[#E4DFD6] pt-4">
                   <div className="flex flex-wrap items-center gap-2">
                     <input
                       type="number"
@@ -469,14 +505,14 @@ export function AdminStudioView({ token, events, onRefresh, onEventUpdated }) {
                         delete seatRequestKeysRef.current[evt.id];
                         setSeatInputs({ ...seatInputs, [evt.id]: e.target.value });
                       }}
-                      className="w-16 rounded-full border border-[#DED9CE] bg-[#F4F1EA]/70 px-3 py-1 text-center text-xs font-bold text-[#141413]"
+                      className="w-16 border border-[#D6D0C6] bg-[#FAF9F6] px-2.5 py-1.5 text-center text-xs font-medium text-[#0F0F0F] focus:border-[#0F0F0F] focus:outline-none"
                     />
                     <button
                       type="button"
                       onClick={() => void handleAddSeats(evt.id)}
-                      className="inline-flex items-center gap-1 rounded-full bg-[#73EFE0] px-3.5 py-1.5 text-xs font-bold text-[#0E2422] transition hover:bg-[#5ce0d0]"
+                      className="inline-flex items-center gap-1.5 border border-[#0F0F0F] bg-[#FAF9F6] px-3.5 py-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#0F0F0F] transition hover:bg-[#0F0F0F] hover:text-[#FAF9F6]"
                     >
-                      <Plus className="h-3.5 w-3.5" />
+                      <Plus className="h-3 w-3" />
                       Add Seats
                     </button>
                   </div>
@@ -485,17 +521,17 @@ export function AdminStudioView({ token, events, onRefresh, onEventUpdated }) {
                     <button
                       type="button"
                       onClick={() => startEdit(evt)}
-                      className="inline-flex items-center gap-1 rounded-full border border-[#DED9CE] bg-[#F4F1EA] px-3.5 py-1.5 text-xs font-bold text-[#141413] hover:border-[#141413]"
+                      className="inline-flex items-center gap-1.5 border border-[#D6D0C6] px-3.5 py-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#0F0F0F] transition hover:border-[#0F0F0F]"
                     >
-                      <Edit3 className="h-3.5 w-3.5" />
+                      <Edit3 className="h-3 w-3" />
                       Edit
                     </button>
                     <button
                       type="button"
                       onClick={() => void handleDelete(evt)}
-                      className="inline-flex items-center gap-1 rounded-full bg-[#EE4D1E]/10 px-3.5 py-1.5 text-xs font-bold text-[#B92B07] hover:bg-[#EE4D1E] hover:text-white"
+                      className="inline-flex items-center gap-1.5 border border-[#7A1F28]/30 px-3.5 py-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#7A1F28] transition hover:border-[#7A1F28] hover:bg-[#7A1F28] hover:text-[#FAF9F6]"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <Trash2 className="h-3 w-3" />
                       Remove
                     </button>
                   </div>

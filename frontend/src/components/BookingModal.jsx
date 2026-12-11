@@ -1,10 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Minus, Plus, RefreshCw, Ticket, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Minus, Plus, RefreshCw, X } from 'lucide-react';
 import { ApiError, api } from '../services/api';
 import { formatEventDateTime, formatPrice, hasEventStarted } from '../utils/formatters';
 import { getCategoryTheme } from '../utils/posterThemes';
-import { CategoryPosterArt } from './EditorialIllustrations';
-import { TiltPosterCard } from './TiltPosterCard';
 
 function createRequestKey() {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -168,68 +166,72 @@ export function BookingModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="booking-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#141413]/60 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F0F0F]/70 p-4 backdrop-blur-sm"
     >
-      <div className="animate-pop-in relative w-full max-w-2xl overflow-hidden rounded-3xl border border-[#DED9CE] bg-white shadow-2xl">
+      <div className="animate-folio-enter relative w-full max-w-3xl overflow-hidden border border-[#E4DFD6] bg-[#FAF9F6] shadow-2xl">
         <button
           type="button"
           aria-label="Close booking dialog"
           onClick={onClose}
-          className="absolute right-4 top-4 z-10 rounded-full border border-[#DED9CE] bg-white p-2 text-[#5C5B57] transition hover:text-[#141413]"
+          className="absolute right-4 top-4 z-20 flex h-9 w-9 items-center justify-center border border-[#E4DFD6] bg-[#FAF9F6] text-[#5E5B55] transition hover:border-[#0F0F0F] hover:text-[#0F0F0F]"
         >
           <X className="h-4 w-4" />
         </button>
 
         {phase === 'confirmed' && confirmedBooking ? (
-          <div className="p-8">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#73EFE0] text-[#0E2422]">
-                  <CheckCircle2 className="h-6 w-6" />
-                </span>
+          <div className="p-8 sm:p-10">
+            <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E4DFD6] pb-6 pr-10">
+              <div className="flex items-start gap-3.5">
+                <CheckCircle2 className="mt-1 h-6 w-6 shrink-0 text-[#B89B5E]" />
                 <div>
-                  <p className="text-[11px] font-bold uppercase tracking-widest text-[#0E2422]">
+                  <p className="text-[10px] font-medium uppercase tracking-[0.26em] text-[#B89B5E]">
                     Booking Confirmed
                   </p>
-                  <h2 id="booking-modal-title" className="font-display text-2xl font-bold text-[#141413]">
+                  <h2 id="booking-modal-title" className="font-serif mt-1 text-3xl font-normal text-[#0F0F0F]">
                     You&apos;re going to {confirmedBooking.eventName}
                   </h2>
                 </div>
               </div>
 
-              <span className="animate-stamp rounded-xl border-2 border-[#0E2422] bg-[#FFE169] px-3.5 py-1 text-xs font-extrabold uppercase tracking-widest text-[#211A04]">
+              <span className="border border-[#0F0F0F] bg-[#F2EFE9] px-3.5 py-1.5 text-[10px] font-semibold uppercase tracking-[0.24em] text-[#0F0F0F]">
                 Confirmed
               </span>
             </div>
 
-            <div className={`mt-6 rounded-2xl p-6 ${theme.bg} ${theme.text}`}>
-              <div className="grid gap-4 text-xs sm:grid-cols-3">
+            <div className="mt-6 bg-[#0F0F0F] p-7 text-[#FAF9F6]">
+              <div className="grid gap-6 text-xs sm:grid-cols-3">
                 <div>
-                  <p className={`font-semibold ${theme.subtext}`}>Booking ID</p>
-                  <p className="mt-1 font-mono font-bold break-all">
+                  <p className="text-[10px] uppercase tracking-[0.22em] text-[#9E9990]">
+                    Booking ID
+                  </p>
+                  <p className="mt-1.5 font-mono text-xs font-medium break-all text-[#FAF9F6]">
                     {confirmedBooking.id}
                   </p>
                 </div>
                 <div>
-                  <p className={`font-semibold ${theme.subtext}`}>Tickets</p>
-                  <p className="font-display mt-1 text-xl font-bold">
+                  <p className="text-[10px] uppercase tracking-[0.22em] text-[#9E9990]">
+                    Tickets
+                  </p>
+                  <p className="font-serif mt-1 text-2xl font-normal text-[#FAF9F6]">
                     {confirmedBooking.tickets}
                   </p>
                 </div>
                 <div>
-                  <p className={`font-semibold ${theme.subtext}`}>Locked Total Paid</p>
-                  <p className="font-display mt-1 text-xl font-bold">
+                  <p className="text-[10px] uppercase tracking-[0.22em] text-[#9E9990]">
+                    Locked Total Paid
+                  </p>
+                  <p className="font-serif mt-1 text-2xl font-normal text-[#C5A869]">
                     {formatPrice(confirmedBooking.totalPrice)}
                   </p>
                 </div>
               </div>
             </div>
 
-            <div className="mt-6 flex flex-wrap justify-end gap-3">
+            <div className="mt-7 flex flex-wrap justify-end gap-3">
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-full border border-[#DED9CE] bg-white px-5 py-2.5 text-xs font-bold text-[#141413] hover:border-[#141413]"
+                className="border border-[#D6D0C6] bg-white px-5 py-3 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#0F0F0F] transition hover:border-[#0F0F0F]"
               >
                 Keep Browsing
               </button>
@@ -239,7 +241,8 @@ export function BookingModal({
                   onClose();
                   onGoToBookings?.();
                 }}
-                className="rounded-full bg-[#2D105A] px-6 py-2.5 text-xs font-bold text-white hover:bg-[#EE4D1E]"
+                style={{ '--atelier-fill': '#B89B5E' }}
+                className="btn-atelier bg-[#0F0F0F] px-6 py-3 text-[11px] font-semibold uppercase tracking-[0.22em] text-[#FAF9F6] hover:text-[#0F0F0F]"
               >
                 View My Bookings
               </button>
@@ -247,124 +250,132 @@ export function BookingModal({
           </div>
         ) : (
           <div className="grid md:grid-cols-12">
-            {/* Left Interactive 3D Poster Ticket Stub */}
-            <div className={`flex flex-col justify-between p-6 md:col-span-5 ${theme.bg} ${theme.text}`}>
-              <div>
-                <span className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ${theme.accentTag}`}>
-                  <Ticket className="h-3.5 w-3.5" />
-                  {event.eventCode}
-                </span>
-                <h2 id="booking-modal-title" className="font-display mt-3 text-xl font-bold leading-snug">
+            {/* Left Dark Lookbook Photography Card & Live Seat Ledger */}
+            <div className="relative flex flex-col justify-between overflow-hidden bg-[#0F0F0F] p-7 text-[#FAF9F6] md:col-span-5">
+              <img
+                src={theme.image}
+                alt={event.name}
+                className="absolute inset-0 h-full w-full object-cover object-center opacity-45"
+              />
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/90 via-black/60 to-black/75" />
+
+              <div className="relative z-10">
+                <p className="text-[10px] font-medium uppercase tracking-[0.24em] text-[#C5A869]">
+                  {event.eventCode} · {theme.editionCode}
+                </p>
+                <h2 id="booking-modal-title" className="font-serif mt-2.5 text-2xl font-normal leading-snug text-[#FAF9F6]">
                   {event.name}
                 </h2>
-                <p className={`mt-1.5 text-xs ${theme.subtext}`}>{event.venue}</p>
-                <p className={`mt-1 text-[11px] ${theme.subtext}`}>
+                <p className="mt-2 text-xs text-[#D6D0C6]">{event.venue}</p>
+                <p className="mt-1 text-[11px] text-[#9E9990]">
                   {formatted} · {zoneLabel}
                 </p>
               </div>
 
-              <div className="my-3 flex h-24 items-center justify-center">
-                <CategoryPosterArt category={event.category} className="h-full w-auto" />
-              </div>
-
-              <TiltPosterCard intensity={6} className="rounded-2xl bg-white p-4 text-[#141413] shadow-lg">
+              <div className="relative z-10 mt-8 border border-white/15 bg-black/55 p-4 backdrop-blur-md">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-bold text-[#5C5B57]">Live Seats Left</span>
+                  <span className="text-[10px] uppercase tracking-[0.18em] text-[#9E9990]">
+                    Live Seats Left
+                  </span>
                   <span
                     data-testid="modal-seats-left"
-                    className={`font-display text-sm font-bold ${soldOut ? 'text-[#B92B07]' : 'text-[#0E2422]'}`}
+                    className={`font-serif text-base font-medium ${
+                      soldOut ? 'italic text-[#F29C9C]' : 'text-[#C5A869]'
+                    }`}
                   >
                     {soldOut ? 'Sold Out' : event.seatsAvailable}
                   </span>
                 </div>
-                <div className="my-2.5 border-t border-dashed border-[#DED9CE]" />
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-[#5C5B57]">
+                <div className="my-3 border-t border-white/15" />
+                <div className="flex items-baseline justify-between text-xs">
+                  <span className="text-[#C7C2B8]">
                     {isWholePositive ? parsedNum : 0} × {formatPrice(quotedPrice)}
                   </span>
-                  <span className="font-display text-lg font-bold text-[#141413]">
+                  <span className="font-serif text-xl font-normal text-[#FAF9F6]">
                     {formatPrice((isWholePositive ? parsedNum : 0) * quotedPrice)}
                   </span>
                 </div>
-              </TiltPosterCard>
+              </div>
             </div>
 
-            {/* Right Interactive Checkout Controls */}
-            <div className="bg-white p-6 md:col-span-7">
-              <p className="text-[11px] font-bold uppercase tracking-widest text-[#EE4D1E]">
-                Interactive Checkout
+            {/* Right Alabaster Interactive Box Office Controls */}
+            <div className="bg-[#FAF9F6] p-7 sm:p-9 md:col-span-7">
+              <p className="text-[10px] font-medium uppercase tracking-[0.26em] text-[#B89B5E]">
+                Private Box Office
               </p>
-              <h3 className="font-display mt-1 text-xl font-bold text-[#141413]">
+              <h3 className="font-serif mt-1.5 text-2xl font-normal text-[#0F0F0F]">
                 Choose ticket quantity
               </h3>
 
               {quoteBanner && (
                 <div
                   role="alert"
-                  className="mt-4 rounded-2xl bg-[#FFE169] p-3.5 text-xs text-[#211A04]"
+                  className="mt-4 border-l-2 border-[#B89B5E] bg-[#F2EFE9] p-4 text-xs text-[#0F0F0F]"
                 >
-                  <p className="flex items-start gap-2 font-bold">
-                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#EE4D1E]" />
+                  <p className="flex items-start gap-2 font-medium">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#B89B5E]" />
                     <span>{quoteBanner}</span>
                   </p>
                   <button
                     type="button"
                     onClick={acceptUpdatedQuote}
-                    className="mt-2.5 rounded-full bg-[#141413] px-4 py-1.5 text-[11px] font-bold text-white hover:bg-[#EE4D1E]"
+                    className="mt-3 border border-[#0F0F0F] bg-[#0F0F0F] px-4 py-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#FAF9F6] hover:bg-transparent hover:text-[#0F0F0F]"
                   >
                     Review & Accept Updated Details ({formatPrice(event.ticketPrice)})
                   </button>
                 </div>
               )}
 
-              <div className="mt-5">
+              <div className="mt-6">
                 <label
                   htmlFor="booking-ticket-count"
-                  className="block text-xs font-bold text-[#5C5B57]"
+                  className="block text-[10px] font-medium uppercase tracking-[0.2em] text-[#7A756D]"
                 >
                   Number of Tickets
                 </label>
-                <div className="mt-2 flex flex-wrap items-center gap-2">
+
+                <div className="mt-3 flex flex-wrap items-center gap-2.5">
                   <button
                     type="button"
                     aria-label="Decrease tickets"
                     onClick={() =>
                       handleTicketsChange(Math.max(1, (Number.isInteger(parsedNum) ? parsedNum : 1) - 1))
                     }
-                    className="rounded-xl border border-[#DED9CE] bg-[#F4F1EA] p-2.5 text-[#141413] transition hover:border-[#141413]"
+                    className="flex h-10 w-10 items-center justify-center border border-[#D6D0C6] bg-white text-[#0F0F0F] transition hover:border-[#0F0F0F]"
                   >
-                    <Minus className="h-4 w-4" />
+                    <Minus className="h-3.5 w-3.5" />
                   </button>
+
                   <input
                     id="booking-ticket-count"
                     type="number"
                     step="any"
                     value={rawTickets}
                     onChange={(e) => handleTicketsChange(e.target.value)}
-                    className="w-20 rounded-xl border border-[#DED9CE] bg-[#F4F1EA]/60 px-3 py-2 text-center text-sm font-extrabold text-[#141413] focus:border-[#2D105A] focus:bg-white focus:outline-none"
+                    className="h-10 w-20 border border-[#D6D0C6] bg-white px-2 text-center font-serif text-lg font-medium text-[#0F0F0F] focus:border-[#0F0F0F] focus:outline-none"
                   />
+
                   <button
                     type="button"
                     aria-label="Increase tickets"
                     onClick={() =>
                       handleTicketsChange((Number.isInteger(parsedNum) ? parsedNum : 0) + 1)
                     }
-                    className="rounded-xl border border-[#DED9CE] bg-[#F4F1EA] p-2.5 text-[#141413] transition hover:border-[#141413]"
+                    className="flex h-10 w-10 items-center justify-center border border-[#D6D0C6] bg-white text-[#0F0F0F] transition hover:border-[#0F0F0F]"
                   >
-                    <Plus className="h-4 w-4" />
+                    <Plus className="h-3.5 w-3.5" />
                   </button>
 
-                  {/* Quick-select tactile quantity chips */}
                   <div className="ml-auto flex gap-1.5">
                     {[1, 2, 3, 4].map((q) => (
                       <button
                         key={q}
                         type="button"
                         onClick={() => handleTicketsChange(q)}
-                        className={`h-8 w-8 rounded-full text-xs font-bold transition ${
+                        className={`h-9 w-9 border text-xs font-medium transition ${
                           parsedNum === q
-                            ? 'bg-[#2D105A] text-white'
-                            : 'bg-[#F4F1EA] text-[#141413] hover:bg-[#73EFE0]'
+                            ? 'border-[#0F0F0F] bg-[#0F0F0F] text-[#FAF9F6]'
+                            : 'border-[#E4DFD6] bg-white text-[#5E5B55] hover:border-[#0F0F0F] hover:text-[#0F0F0F]'
                         }`}
                       >
                         {q}
@@ -377,29 +388,30 @@ export function BookingModal({
               {errorMsg && (
                 <p
                   role="alert"
-                  className="mt-4 rounded-xl bg-[#EE4D1E]/10 px-3.5 py-2.5 text-xs font-bold text-[#B92B07]"
+                  className="mt-5 border-l-2 border-[#7A1F28] bg-[#7A1F28]/5 px-3.5 py-2.5 text-xs font-medium text-[#7A1F28]"
                 >
                   {errorMsg}
                 </p>
               )}
 
               {phase === 'network_uncertain' ? (
-                <div className="mt-5">
+                <div className="mt-6">
                   <button
                     type="button"
                     onClick={() => void verifyRecoveredIntent()}
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#2D105A] px-5 py-3 text-xs font-bold text-white hover:bg-[#EE4D1E]"
+                    style={{ '--atelier-fill': '#B89B5E' }}
+                    className="btn-atelier inline-flex w-full items-center justify-center gap-2 bg-[#0F0F0F] px-5 py-3 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#FAF9F6] hover:text-[#0F0F0F]"
                   >
-                    <RefreshCw className="h-4 w-4" />
+                    <RefreshCw className="h-3.5 w-3.5" />
                     Checking your booking — Verify Booking Status
                   </button>
                 </div>
               ) : (
-                <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+                <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-[#E4DFD6] pt-5">
                   <button
                     type="button"
                     onClick={onClose}
-                    className="rounded-full border border-[#DED9CE] px-5 py-2.5 text-xs font-bold text-[#5C5B57] hover:border-[#141413] hover:text-[#141413]"
+                    className="border border-[#D6D0C6] px-5 py-2.5 text-[10px] font-semibold uppercase tracking-[0.2em] text-[#5E5B55] transition hover:border-[#0F0F0F] hover:text-[#0F0F0F]"
                   >
                     Cancel
                   </button>
@@ -407,7 +419,8 @@ export function BookingModal({
                     type="button"
                     disabled={phase === 'checking' || soldOut || started || Boolean(quoteBanner)}
                     onClick={() => void submitBooking()}
-                    className="inline-flex items-center gap-2 rounded-full bg-[#2D105A] px-6 py-2.5 text-xs font-bold text-white transition hover:bg-[#EE4D1E] disabled:cursor-not-allowed disabled:opacity-50"
+                    style={{ '--atelier-fill': '#B89B5E' }}
+                    className="btn-atelier bg-[#0F0F0F] px-6 py-2.5 text-[10px] font-semibold uppercase tracking-[0.22em] text-[#FAF9F6] hover:text-[#0F0F0F] disabled:cursor-not-allowed disabled:opacity-45"
                   >
                     {phase === 'checking'
                       ? 'Checking seat availability...'

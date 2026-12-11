@@ -18,7 +18,7 @@ StagePass is a full-stack Event Ticket Booking System built for the **TDD Kata: 
 
 ### Frontend (`frontend/`)
 * **Stack:** HTML5, CSS3, Tailwind CSS, React (Vite)
-* **Design System:** Playful 3D color-blocked Bento poster grid on a warm paper canvas (`#F4F1EA`) using category-coded cards (deep indigo `#2D105A`, vivid mint `#73EFE0`, marigold `#FFE169`, soft lilac `#F2D5FF`), mouse-driven 3D perspective tilt + specular sheen (`TiltPosterCard`), Space Grotesk + Plus Jakarta Sans typography, custom 3D geometric SVG category art (`EditorialIllustrations`), numbered category poster strip (`CategoryStrip`), and interactive ticket-stub checkout modals (`BookingModal`)
+* **Design System:** Haute-couture Parisian editorial aesthetic on a warm alabaster canvas (`#FAF9F6`) with obsidian ink (`#0F0F0F`), brushed champagne-brass accents (`#B89B5E` / `#C5A869`), hairlines (`#E4DFD6`), **Cormorant Garamond** serif display headings paired with **Plus Jakarta Sans** tracked micro-labels, curated architectural stage photography (`public/images/`), interactive obsidian `AtelierHeroShowcase` lookbook carousel, satin-sweep `.btn-atelier` actions, hairline collection chapter tabs (`CategoryStrip`), and a two-column obsidian/alabaster box-office folio (`BookingModal`)
 * **Live Client Sync (`src/hooks/useLiveEvents.js` & `src/utils/liveSync.js`):** Subscribes and buffers SSE updates before loading snapshot `V`, applies ordered deltas (`version === V + 1`), ignores duplicates (`version <= V`), recovers gaps/out-of-order versions (`version > V + 1`) via `/changes`, and catches up automatically on reconnect or waking tabs
 * **Resilient UX:** Stable `requestKey` per purchase intent, dropped-connection `"Checking your booking"` recovery, `401` expired checkout preservation & account-switch isolation, live price/schedule re-confirmation, and Admin metadata conflict reload
 * **Testing:** Vitest, React Testing Library, and 3-browser Chromium Playwright E2E
@@ -138,8 +138,8 @@ node tests/e2e/threeBrowserProof.mjs
 ```
 
 * **Backend Automated Suite:** **7 / 7 test files, 71 / 71 tests passing**, **81.65% overall line coverage** (**97.21%** in `src/application/`).
-* **Frontend Automated Suite:** **2 / 2 test files, 9 / 9 tests passing**, **81.83% overall line coverage** (**89.66%** in `src/components/`).
-* **3-Browser Live Chrome E2E (`threeBrowserProof.mjs`):** Verified Rahul booking the last ticket (`E2E-54053`), Passive Viewer redrawing to `Sold Out` automatically via SSE (`839 ms`), and Meera's stale tab receiving `409` `"This event has sold out."` (`385 ms` round-trip against live Azure Cosmos DB).
+* **Frontend Automated Suite:** **2 / 2 test files, 9 / 9 tests passing**, **81.74% overall line coverage** (**89.78%** in `src/components/`).
+* **3-Browser Live Chrome E2E (`threeBrowserProof.mjs`):** Verified Rahul booking the last ticket (`E2E-81013`), Passive Viewer redrawing to `Sold Out` automatically via SSE (`515 ms`), and Meera's stale tab receiving `409` `"This event has sold out."` (`392 ms` round-trip against live Azure Cosmos DB).
 * **Live Azure Cosmos DB Benchmark (`stagepass-cosmos-2612`, Central India, `400 RU/s` shared):**
   * **20 x 1-seat contention races:** **20 wins, 20 conflicts, 0 errors**; conflict latency `p50 = 207.44 ms`, `p95 = 345.08 ms` (`5/20` missed `250 ms` over home-broadband-to-Central-India RTT); SSE broadcast `p50 = 51.69 ms`, `p95 = 112.38 ms` (`0/20` missed `500 ms`).
   * **50 concurrent 1-ticket requests for 10 tickets:** **10 confirmations (`201`), 40 sold-out conflicts (`409`), 0 errors, `0` seats left** (`p50 = 1650.27 ms`, `p95 = 2126.19 ms`).
@@ -177,7 +177,7 @@ node tests/e2e/threeBrowserProof.mjs
 ### How I Used AI
 * **Architecture & Concurrency Design:** Designed the layered SOLID ports, Azure Cosmos DB single-partition `events_bookings` schema (`EVENT`, `BOOKING`, `BOOKING_INTENT`, `SEAT_ADD_INTENT`, `INVENTORY_EVENT`), optimistic ETag retry logic, and SSE/outbox catch-up model.
 * **TDD (`Red-Green-Refactor`) Implementation:** Authored failing unit, Supertest integration, barrier contention, and frontend `liveSync` tests (`[RED]`) before implementing service rules, Cosmos DB batch repositories, SSE routes, timezone-aware search, and React components (`[GREEN]`), followed by helper extraction (`[REFACTOR]`).
-* **Frontend Craft & Live Proofs:** Designed color-blocked 3D Bento poster cards with mouse-driven perspective tilt (`TiltPosterCard`), 3D geometric SVG category illustrations, tactile booking ticket stubs, `useLiveEvents` subscribe-and-buffer stream reconciliation, live Azure Cosmos DB benchmarks, and the 3-browser Chrome E2E verification script.
+* **Frontend Craft & Live Proofs:** Designed an editorial haute-couture lookbook UI anchored by bespoke architectural stage photography (`public/images/`), an interactive `AtelierHeroShowcase` carousel, satin-sweep CTAs, sharp box-office checkout folios, `useLiveEvents` subscribe-and-buffer stream reconciliation, live Azure Cosmos DB benchmarks, and the 3-browser Chrome E2E verification script.
 
 ### Reflection on AI Impact
 * Using AI accelerated TDD test design and full-stack implementation across subtle real-world edge cases (e.g., ensuring two 1-ticket buyers both succeed when 2 seats remain instead of failing on the first 412 collision, preserving live seat inventory during concurrent admin metadata edits, scoping idempotency intents per user, keeping public SSE payloads free of PII, and handling stale-browser conflicts cleanly), while keeping every claim verified by automated tests and live benchmarks.

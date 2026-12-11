@@ -1,121 +1,109 @@
 import React from 'react';
-import { CalendarDays, LogOut, ShieldCheck, Ticket, Wifi, WifiOff } from 'lucide-react';
 
 export function Navbar({ user, activeTab, onNavigate, onLogout, streamState }) {
   return (
-    <header className="sticky top-0 z-30 border-b border-[#DED9CE] bg-[#F4F1EA]/95 backdrop-blur">
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
-        {/* Bold Editorial Wordmark */}
+    <header className="sticky top-0 z-30 border-b border-[#E4DFD6] bg-[#FAF9F6]/95 backdrop-blur-md">
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-5 py-4 sm:px-8">
+        {/* Left: Atelier Hairline Navigation */}
+        {user ? (
+          <nav aria-label="Primary navigation" className="flex flex-wrap items-center gap-6">
+            <button
+              type="button"
+              data-active={activeTab === 'events'}
+              onClick={() => onNavigate('events')}
+              className={`nav-atelier pb-1 text-[11px] font-medium uppercase tracking-[0.22em] transition ${
+                activeTab === 'events'
+                  ? 'text-[#0F0F0F]'
+                  : 'text-[#6B6760] hover:text-[#0F0F0F]'
+              }`}
+            >
+              Upcoming Shows
+            </button>
+
+            <button
+              type="button"
+              data-active={activeTab === 'bookings'}
+              onClick={() => onNavigate('bookings')}
+              className={`nav-atelier pb-1 text-[11px] font-medium uppercase tracking-[0.22em] transition ${
+                activeTab === 'bookings'
+                  ? 'text-[#0F0F0F]'
+                  : 'text-[#6B6760] hover:text-[#0F0F0F]'
+              }`}
+            >
+              My Bookings
+            </button>
+
+            {user.role === 'admin' && (
+              <button
+                type="button"
+                data-active={activeTab === 'admin'}
+                onClick={() => onNavigate('admin')}
+                className={`nav-atelier pb-1 text-[11px] font-medium uppercase tracking-[0.22em] transition ${
+                  activeTab === 'admin'
+                    ? 'text-[#0F0F0F]'
+                    : 'text-[#6B6760] hover:text-[#0F0F0F]'
+                }`}
+              >
+                Admin Studio
+              </button>
+            )}
+          </nav>
+        ) : (
+          <span className="hidden text-[10px] font-medium uppercase tracking-[0.26em] text-[#7A756D] sm:inline-block">
+            Synchronized Private Box Office
+          </span>
+        )}
+
+        {/* Center Monogram & Haute-Couture Wordmark */}
         <button
           type="button"
           onClick={() => onNavigate('events')}
-          className="group flex items-center gap-2.5 text-left focus:outline-none"
+          className="group text-center focus:outline-none"
         >
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#2D105A] text-white shadow-sm transition group-hover:rotate-[-6deg]">
-            <Ticket className="h-4 w-4" />
+          <span className="font-serif block text-2xl font-medium uppercase tracking-[0.34em] text-[#0F0F0F] transition group-hover:tracking-[0.38em] sm:text-[26px]">
+            STAGEPASS
           </span>
-          <span className="font-display text-lg font-bold tracking-tight text-[#141413]">
-            STAGE<span className="text-[#EE4D1E]">PASS</span>
+          <span className="block text-[9px] font-medium uppercase tracking-[0.36em] text-[#8E887E]">
+            Maison Box Office
           </span>
         </button>
 
+        {/* Right: Live Sync Status & Sign Out */}
         {user ? (
-          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-            <nav
-              aria-label="Primary navigation"
-              className="flex flex-wrap items-center gap-1.5 rounded-full border border-[#DED9CE] bg-white p-1 shadow-sm"
-            >
-              <button
-                type="button"
-                onClick={() => onNavigate('events')}
-                className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
-                  activeTab === 'events'
-                    ? 'bg-[#2D105A] text-white shadow-sm'
-                    : 'text-[#5C5B57] hover:text-[#141413]'
-                }`}
-              >
-                <span className="inline-flex items-center gap-1.5">
-                  <CalendarDays className="h-3.5 w-3.5" />
-                  Upcoming Shows
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => onNavigate('bookings')}
-                className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
-                  activeTab === 'bookings'
-                    ? 'bg-[#2D105A] text-white shadow-sm'
-                    : 'text-[#5C5B57] hover:text-[#141413]'
-                }`}
-              >
-                <span className="inline-flex items-center gap-1.5">
-                  <Ticket className="h-3.5 w-3.5" />
-                  My Bookings
-                </span>
-              </button>
-
-              {user.role === 'admin' && (
-                <button
-                  type="button"
-                  onClick={() => onNavigate('admin')}
-                  className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
-                    activeTab === 'admin'
-                      ? 'bg-[#EE4D1E] text-white shadow-sm'
-                      : 'text-[#5C5B57] hover:text-[#141413]'
-                  }`}
-                >
-                  <span className="inline-flex items-center gap-1.5">
-                    <ShieldCheck className="h-3.5 w-3.5" />
-                    Admin Studio
-                  </span>
-                </button>
-              )}
-            </nav>
-
+          <div className="flex flex-wrap items-center gap-5">
             <span
               title="Real-time availability stream status"
-              className={`hidden items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold md:inline-flex ${
-                streamState === 'live'
-                  ? 'bg-[#73EFE0] text-[#0E2422]'
-                  : 'bg-[#FFE169] text-[#211A04]'
-              }`}
+              className="hidden items-center gap-2 text-[10px] font-medium uppercase tracking-[0.22em] text-[#4E4B46] md:inline-flex"
             >
-              {streamState === 'live' ? (
-                <>
-                  <Wifi className="h-3.5 w-3.5" />
-                  Live
-                </>
-              ) : (
-                <>
-                  <WifiOff className="h-3.5 w-3.5" />
-                  Syncing
-                </>
-              )}
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  streamState === 'live' ? 'bg-[#B89B5E] animate-pulse' : 'bg-[#8B6F2C]'
+                }`}
+              />
+              {streamState === 'live' ? 'Live' : 'Syncing'}
             </span>
 
-            <div className="flex items-center gap-2.5 pl-1">
-              <div className="hidden text-right sm:block">
-                <p className="text-xs font-bold text-[#141413] leading-tight">
-                  {user.name || user.email}
-                </p>
-                <p className="text-[10px] font-bold uppercase tracking-wider text-[#5C5B57]">
-                  {user.role}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={onLogout}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#141413]/15 bg-white px-3.5 py-1.5 text-xs font-bold text-[#141413] transition hover:bg-[#141413] hover:text-white"
-              >
-                <LogOut className="h-3.5 w-3.5" />
-                Sign Out
-              </button>
+            <div className="hidden border-l border-[#E4DFD6] pl-4 text-right sm:block">
+              <p className="font-serif text-sm font-medium leading-none text-[#0F0F0F]">
+                {user.name || user.email}
+              </p>
+              <p className="mt-1 text-[9px] font-medium uppercase tracking-[0.24em] text-[#8E887E]">
+                {user.role}
+              </p>
             </div>
+
+            <button
+              type="button"
+              onClick={onLogout}
+              style={{ '--atelier-fill': '#0F0F0F' }}
+              className="btn-atelier border border-[#0F0F0F]/30 px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.22em] text-[#0F0F0F] hover:border-[#0F0F0F] hover:text-[#FAF9F6]"
+            >
+              Sign Out
+            </button>
           </div>
         ) : (
-          <span className="rounded-full bg-[#2D105A] px-4 py-1.5 text-xs font-bold tracking-wider text-white uppercase">
-            Live Ticket Box Office
+          <span className="border border-[#E4DFD6] px-4 py-1.5 text-[10px] font-medium uppercase tracking-[0.26em] text-[#4E4B46]">
+            Season 2026 · 2027
           </span>
         )}
       </div>

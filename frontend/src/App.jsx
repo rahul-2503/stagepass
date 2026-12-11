@@ -3,7 +3,7 @@ import { AdminStudioView } from './components/AdminStudioView';
 import { AuthView } from './components/AuthView';
 import { BookingModal } from './components/BookingModal';
 import { CategoryStrip } from './components/CategoryStrip';
-import { HeroBentoMosaic } from './components/EditorialIllustrations';
+import { AtelierHeroShowcase } from './components/EditorialIllustrations';
 import { EventCard } from './components/EventCard';
 import { MyBookingsView } from './components/MyBookingsView';
 import { Navbar } from './components/Navbar';
@@ -143,7 +143,7 @@ export function App() {
     : null;
 
   return (
-    <div className="min-h-screen bg-[#F4F1EA] text-[#141413]">
+    <div className="min-h-screen bg-[#FAF9F6] text-[#0F0F0F]">
       <Navbar
         user={auth?.user ?? null}
         activeTab={activeTab}
@@ -160,44 +160,23 @@ export function App() {
         <main>
           {activeTab === 'events' && (
             <>
-              {/* Hero Bento Showcase */}
-              <section className="mx-auto max-w-7xl px-4 pt-8 sm:px-6 lg:px-8">
-                <div className="grid items-center gap-8 lg:grid-cols-12">
-                  <div className="lg:col-span-5">
-                    <div className="inline-flex items-center gap-2 rounded-full bg-white px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-wider text-[#2D105A] shadow-sm">
-                      <span className="h-2 w-2 rounded-full bg-[#EE4D1E] animate-ping" />
-                      <span>{events.length} Active Shows · Live Stream Sync</span>
-                    </div>
-                    <h1 className="font-display mt-4 text-4xl font-bold leading-[1.04] tracking-tight text-[#141413] sm:text-5xl">
-                      Pick a poster. Claim your seats in real time.
-                    </h1>
-                    <p className="mt-4 text-sm leading-relaxed text-[#5C5B57] sm:text-base">
-                      Hover any show poster for live 3D depth. Seat counts, prices, and schedules
-                      synchronize automatically across every open browser without refreshing.
-                    </p>
-                  </div>
-
-                  <div className="lg:col-span-7">
-                    <HeroBentoMosaic
-                      events={events}
-                      onSelectCategory={applyCategoryFilter}
-                      onQuickBook={(selected) =>
-                        setBookingModalState({
-                          eventId: selected.id,
-                          fallbackEvent: selected,
-                        })
-                      }
-                    />
-                  </div>
-                </div>
-              </section>
+              <AtelierHeroShowcase
+                events={events}
+                onSelectCategory={applyCategoryFilter}
+                onQuickBook={(selected) =>
+                  setBookingModalState({
+                    eventId: selected.id,
+                    fallbackEvent: selected,
+                  })
+                }
+              />
 
               <CategoryStrip
                 activeCategory={filters.category}
                 onSelectCategory={applyCategoryFilter}
               />
 
-              <section className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
+              <section className="mx-auto max-w-7xl space-y-8 px-5 py-10 sm:px-8">
                 <SearchBar
                   filters={filters}
                   onChange={setFilters}
@@ -214,31 +193,31 @@ export function App() {
                 />
 
                 {error && (
-                  <p role="alert" className="rounded-2xl bg-[#EE4D1E]/15 px-4 py-3 text-xs font-bold text-[#B92B07]">
+                  <p role="alert" className="border-l-2 border-[#7A1F28] bg-[#7A1F28]/5 px-4 py-3 text-xs font-medium text-[#7A1F28]">
                     {error}
                   </p>
                 )}
 
                 {loading && events.length === 0 ? (
-                  <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                  <div className="grid gap-7 sm:grid-cols-2 lg:grid-cols-3">
                     {[1, 2, 3].map((i) => (
                       <div
                         key={i}
-                        className="h-80 animate-pulse rounded-3xl bg-[#DED9CE]/60"
+                        className="h-96 animate-pulse border border-[#E4DFD6] bg-[#F2EFE9]"
                       />
                     ))}
                   </div>
                 ) : events.length === 0 ? (
-                  <div className="rounded-3xl border border-[#DED9CE] bg-white p-12 text-center shadow-sm">
-                    <h3 className="font-display text-xl font-bold text-[#141413]">
+                  <div className="border border-[#E4DFD6] bg-white p-14 text-center">
+                    <h3 className="font-serif text-2xl font-normal text-[#0F0F0F]">
                       No matching upcoming shows
                     </h3>
-                    <p className="mt-1 text-xs text-[#5C5B57]">
-                      Try clearing your date, venue, or price filters to inspect all scheduled events.
+                    <p className="mt-2 text-xs text-[#7A756D]">
+                      Clear your date, venue, or price criteria to view the full seasonal catalogue.
                     </p>
                   </div>
                 ) : (
-                  <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                  <div className="grid gap-7 sm:grid-cols-2 lg:grid-cols-3">
                     {events.map((evt) => (
                       <EventCard
                         key={evt.id}
@@ -276,22 +255,34 @@ export function App() {
         </main>
       )}
 
-      {activeModalEvent && auth && (
+      {auth && activeModalEvent && (
         <BookingModal
           event={activeModalEvent}
           token={auth.token}
-          initialTickets={bookingModalState.initialTickets}
+          initialTickets={bookingModalState.initialTickets ?? '1'}
           initialRequestKey={bookingModalState.initialRequestKey}
           onClose={() => setBookingModalState(null)}
-          onBookingConfirmed={() => void refresh(appliedFilters)}
-          onConflictSnapshot={patchFromConflict}
-          onRefreshEvent={async (id) => {
-            const res = await api.getEventById(auth.token, id).catch(() => null);
-            if (res?.event) patchEventDirect(res.event);
+          onBookingConfirmed={(booking) => {
+            patchEventDirect({
+              ...activeModalEvent,
+              seatsAvailable: Math.max(0, activeModalEvent.seatsAvailable - booking.tickets),
+            });
+            void refresh(appliedFilters);
           }}
+          onConflictSnapshot={(id, details) => patchFromConflict(id, details)}
+          onRefreshEvent={() => refresh(appliedFilters)}
           onGoToBookings={() => setActiveTab('bookings')}
         />
       )}
+
+      <footer className="mt-16 border-t border-[#E4DFD6] bg-[#FAF9F6] py-8 text-center">
+        <p className="font-serif text-base tracking-[0.28em] uppercase text-[#0F0F0F]">
+          STAGEPASS
+        </p>
+        <p className="mt-1.5 text-[10px] font-medium uppercase tracking-[0.22em] text-[#8E887E]">
+          Authoritative Ledger · Optimistic Concurrency &amp; Live Synchronization
+        </p>
+      </footer>
     </div>
   );
 }

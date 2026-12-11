@@ -176,7 +176,7 @@ async function run() {
 
     // Admin removes temporary E2E show cleanly (archived since it had a booking)
     await adminPage.click('button:has-text("Admin Studio")');
-    const adminRow = adminPage.locator('div.rounded-3xl', { hasText: code }).first();
+    const adminRow = adminPage.locator('[data-testid="admin-event-row"]', { hasText: code }).first();
     await adminRow.locator('button:has-text("Remove")').click();
     await adminPage.waitForSelector('text=Removed "Last Seat Live Showdown"');
 
