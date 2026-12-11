@@ -1,13 +1,22 @@
 import { randomUUID } from 'node:crypto';
 import { Event, EventSearchCriteria } from '../domain/entities/Event';
-import { NotFoundError, ValidationError } from '../domain/errors/DomainError';
+import { InventoryChangeEvent } from '../domain/entities/InventoryChangeEvent';
+import {
+  ConcurrencyRetryError,
+  ConflictError,
+  NotFoundError,
+  ValidationError,
+} from '../domain/errors/DomainError';
 import { IClock } from '../domain/ports/IClock';
 import { IEventRepository } from '../domain/ports/IEventRepository';
+import { buildInventoryChangeEvent } from './inventoryEvents';
 import {
+  DEFAULT_VENUE_TIME_ZONE,
   parseIsoDate,
   requireNonEmptyString,
   requireNonNegativePrice,
   requireWholeNumber,
+  validateTimeZone,
 } from './validation';
 
 export interface CreateEventInput {
@@ -16,19 +25,26 @@ export interface CreateEventInput {
   venue: string;
   category: string;
   dateTime: string;
+  venueTimeZone?: string;
   ticketPrice: number;
   seatsAvailable: number;
 }
 
-export type UpdateEventInput = Partial<CreateEventInput>;
+export type UpdateEventInput = Partial<CreateEventInput> & {
+  expectedMetadataVersion?: number;
+  expectedVersion?: number;
+};
+
+const MAX_CONCURRENCY_RETRIES = 5;
 
 /**
- * Application service managing event lifecycle, uniqueness rules, search, and seat additions.
+ * Application service managing event lifecycle, uniqueness rules, search, versioning, and seat additions.
  */
 export class EventService {
   constructor(
     private readonly eventRepo: IEventRepository,
-    private readonly clock: IClock
+    private readonly clock: IClock,
+    private readonly onInventoryChange?: (change: InventoryChangeEvent) => void
   ) {}
 
   async createEvent(input: CreateEventInput): Promise<Event> {
@@ -38,11 +54,17 @@ export class EventService {
     const event: Event = {
       id: randomUUID(),
       ...validated,
+      version: 1,
+      metadataVersion: 1,
+      scheduleRevision: 1,
+      status: 'active',
       createdAt: nowIso,
       updatedAt: nowIso,
     };
 
-    return this.eventRepo.create(event);
+    const created = await this.eventRepo.create(event);
+    this.emitChange(buildInventoryChangeEvent(created, nowIso));
+    return created;
   }
 
   async getUpcomingEvents(): Promise<Event[]> {
@@ -51,7 +73,7 @@ export class EventService {
 
   async getEventById(id: string): Promise<Event> {
     const event = await this.eventRepo.findById(id);
-    if (!event) {
+    if (!event || event.status === 'archived') {
       throw new NotFoundError(`Event with id '${id}' was not found`);
     }
     return event;
@@ -71,8 +93,13 @@ export class EventService {
       throw new ValidationError('Minimum price cannot exceed maximum price');
     }
 
-    const start = criteria.startDate ? parseIsoDate(criteria.startDate, 'startDate') : undefined;
-    const end = criteria.endDate ? parseIsoDate(criteria.endDate, 'endDate', true) : undefined;
+    const searchZone = criteria.timeZone ? validateTimeZone(criteria.timeZone) : undefined;
+    const start = criteria.startDate
+      ? parseIsoDate(criteria.startDate, 'startDate', false, searchZone)
+      : undefined;
+    const end = criteria.endDate
+      ? parseIsoDate(criteria.endDate, 'endDate', true, searchZone)
+      : undefined;
     if (start && end && start.ms > end.ms) {
       throw new ValidationError('Start date cannot be after end date');
     }
@@ -80,6 +107,7 @@ export class EventService {
     return this.eventRepo.search(
       {
         ...criteria,
+        timeZone: searchZone,
         minPrice,
         maxPrice,
         startDate: start?.iso,
@@ -90,57 +118,136 @@ export class EventService {
   }
 
   async updateEvent(id: string, input: UpdateEventInput): Promise<Event> {
-    const existing = await this.getEventById(id);
+    for (let attempt = 0; attempt < MAX_CONCURRENCY_RETRIES; attempt++) {
+      const existing = await this.getEventById(id);
+      const currentMetadataVersion = existing.metadataVersion ?? 1;
 
-    const validated = this.validateEventFields({
-      eventCode: input.eventCode ?? existing.eventCode,
-      name: input.name ?? existing.name,
-      venue: input.venue ?? existing.venue,
-      category: input.category ?? existing.category,
-      dateTime: input.dateTime ?? existing.dateTime,
-      ticketPrice: input.ticketPrice ?? existing.ticketPrice,
-      seatsAvailable: input.seatsAvailable ?? existing.seatsAvailable,
-    });
+      if (
+        input.expectedMetadataVersion !== undefined &&
+        currentMetadataVersion !== input.expectedMetadataVersion
+      ) {
+        throw new ConflictError(
+          'Event details were modified by another admin. Please reload before saving.',
+          { reason: 'METADATA_CONFLICT', event: existing }
+        );
+      }
 
-    const codeChanged =
-      existing.eventCode.toUpperCase() !== validated.eventCode.toUpperCase();
+      // Preserve live seatsAvailable so stale metadata edits never overwrite concurrent bookings.
+      const validated = this.validateEventFields({
+        eventCode: input.eventCode ?? existing.eventCode,
+        name: input.name ?? existing.name,
+        venue: input.venue ?? existing.venue,
+        category: input.category ?? existing.category,
+        dateTime: input.dateTime ?? existing.dateTime,
+        venueTimeZone: input.venueTimeZone ?? existing.venueTimeZone ?? DEFAULT_VENUE_TIME_ZONE,
+        ticketPrice: input.ticketPrice ?? existing.ticketPrice,
+        seatsAvailable: existing.seatsAvailable,
+      });
 
-    const updated: Event = {
-      ...existing,
-      ...validated,
-      updatedAt: this.clock.now().toISOString(),
-    };
+      const codeChanged =
+        existing.eventCode.toUpperCase() !== validated.eventCode.toUpperCase();
+      const scheduleChanged =
+        existing.dateTime !== validated.dateTime ||
+        existing.venue !== validated.venue ||
+        (existing.venueTimeZone ?? DEFAULT_VENUE_TIME_ZONE) !== validated.venueTimeZone ||
+        existing.ticketPrice !== validated.ticketPrice;
 
-    return this.eventRepo.update(updated, codeChanged ? existing.eventCode : undefined);
+      const nowIso = this.clock.now().toISOString();
+      const updated: Event = {
+        ...existing,
+        ...validated,
+        seatsAvailable: existing.seatsAvailable,
+        version: (existing.version ?? 1) + 1,
+        metadataVersion: currentMetadataVersion + 1,
+        scheduleRevision: (existing.scheduleRevision ?? 1) + (scheduleChanged ? 1 : 0),
+        status: existing.status ?? 'active',
+        updatedAt: nowIso,
+      };
+      const outboxEvent = buildInventoryChangeEvent(updated, nowIso);
+
+      try {
+        const saved = await this.eventRepo.update(
+          updated,
+          codeChanged ? existing.eventCode : undefined,
+          outboxEvent
+        );
+        this.emitChange(outboxEvent);
+        return saved;
+      } catch (error) {
+        if (error instanceof ConcurrencyRetryError && attempt < MAX_CONCURRENCY_RETRIES - 1) {
+          continue;
+        }
+        throw error;
+      }
+    }
+
+    throw new ConflictError('Event was modified concurrently; please reload and try again.');
   }
 
   async deleteEvent(id: string): Promise<void> {
-    await this.getEventById(id);
+    const existing = await this.getEventById(id);
+    const hasBookings = this.eventRepo.hasBookings ? await this.eventRepo.hasBookings(id) : false;
+
+    if (hasBookings && this.eventRepo.archive) {
+      const nowIso = this.clock.now().toISOString();
+      const archived: Event = {
+        ...existing,
+        status: 'archived',
+        archivedAt: nowIso,
+        updatedAt: nowIso,
+        version: (existing.version ?? 1) + 1,
+      };
+      const outboxEvent = buildInventoryChangeEvent(archived, nowIso);
+      await this.eventRepo.archive(archived, existing.eventCode, outboxEvent);
+      this.emitChange(outboxEvent);
+      return;
+    }
+
     await this.eventRepo.delete(id);
+    this.emitChange(
+      buildInventoryChangeEvent(
+        {
+          ...existing,
+          status: 'archived',
+          version: (existing.version ?? 1) + 1,
+        },
+        this.clock.now().toISOString()
+      )
+    );
   }
 
   async addSeats(id: string, seats: number): Promise<Event> {
     const validSeats = requireWholeNumber(seats, 'Seats', 1);
     const existing = await this.getEventById(id);
+    const nowIso = this.clock.now().toISOString();
 
     const updated: Event = {
       ...existing,
       seatsAvailable: existing.seatsAvailable + validSeats,
-      updatedAt: this.clock.now().toISOString(),
+      version: (existing.version ?? 1) + 1,
+      updatedAt: nowIso,
     };
+    const outboxEvent = buildInventoryChangeEvent(updated, nowIso);
 
-    return this.eventRepo.updateSeats(updated);
+    const saved = await this.eventRepo.updateSeats(updated, { outboxEvent });
+    this.emitChange(outboxEvent);
+    return saved;
   }
 
-  private validateEventFields(input: CreateEventInput): CreateEventInput {
+  private validateEventFields(input: CreateEventInput): Required<CreateEventInput> {
     return {
       eventCode: requireNonEmptyString(input.eventCode, 'Event code'),
       name: requireNonEmptyString(input.name, 'Event name'),
       venue: requireNonEmptyString(input.venue, 'Venue'),
       category: requireNonEmptyString(input.category, 'Category'),
       dateTime: parseIsoDate(input.dateTime, 'dateTime').iso,
+      venueTimeZone: validateTimeZone(input.venueTimeZone, DEFAULT_VENUE_TIME_ZONE),
       ticketPrice: requireNonNegativePrice(input.ticketPrice, 'Ticket price'),
       seatsAvailable: requireWholeNumber(input.seatsAvailable, 'Seats available', 0),
     };
+  }
+
+  private emitChange(change: InventoryChangeEvent): void {
+    this.onInventoryChange?.(change);
   }
 }
