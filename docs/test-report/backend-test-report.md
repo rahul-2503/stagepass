@@ -1,7 +1,7 @@
 # StagePass Backend Test, Concurrency & Coverage Report
 
 **Suite:** `stagepass-backend` (`vitest run --coverage`, V8 coverage provider)  
-**Test Run Status:** **10 / 10 test files passed — 75 / 75 tests passed**  
+**Test Run Status:** **11 / 11 test files passed — 76 / 76 tests passed**  
 **TypeScript Build (`tsc`):** Passed (`0` errors)
 
 ---
@@ -14,13 +14,14 @@
 | `tests/unit/EventService.test.ts` | Event CRUD, versioning (`version`/`metadataVersion`/`scheduleRevision`), metadata safety, archiving, timezone search, idempotent `addSeats` | 17 | 0 |
 | `tests/unit/BookingService.test.ts` | Ticket validation, exact conflict details, contention retries, `requestKey` idempotency, quote/schedule guards, mid-retry clock check, archived cancellation | 18 | 0 |
 | `tests/unit/CosmosRepositories.test.ts` | Parameterized SQL, `event_codes` uniqueness, `TransactionalBatch` + `BOOKING_INTENT` + `INVENTORY_EVENT` outbox, archiving, `CosmosInventoryOutbox` | 10 | 0 |
+| `tests/unit/CloudJwtAuthAdapter.test.ts` | Cloud JWT + scrypt password hashing, profile preservation, token verification | 1 | 0 |
 | `tests/unit/FirebaseAuthAdapter.test.ts` | Cloud & Auth Emulator endpoints, custom role claims, token verification, claim-failure rollback | 5 | 0 |
 | `tests/unit/PaymentHoldService.test.ts` | 5-min escrow `HOLD` acquisition, expired-hold reclaim, ETag-guarded cleanup isolation (Scenarios 23–24), delayed-capture `REFUND_PENDING` obligation (Scenario 25), and `gatewayEventId` settlement deduplication (Scenario 26) | 2 | 0 |
 | `tests/unit/RealEventFeedImporter.test.ts` | Live external conference (`confs.tech`) and sports (`espn.com`) ingestion with future-date and duplicate guards | 1 | 0 |
 | `tests/integration/api.test.ts` | Express + Supertest HTTP contracts, Bearer auth, Admin RBAC, `Idempotency-Key` recovery, conflict details, `/changes`, archived cancel | 6 | 0 |
 | `tests/integration/concurrencyAndLive.test.ts` | Multi-instance barrier races (`1` seat, `2` seats, `3`-for-`2`), crash-before/after-commit recovery, SSE delivery (zero PII), double-cancel race, concurrent cancel+buy, concurrent admin `eventCode` collision, `50`-for-`10` surge balance | 5 | 0 |
 | `tests/integration/paymentHoldsAndSync.test.ts` | HTTP Admin RBAC on `POST /api/events/sync-live`, hold acquisition/release, and UPI gateway settlement flow | 1 | 0 |
-| **Total** | | **75** | **0** |
+| **Total** | | **76** | **0** |
 
 > **Test Scope Note:** Unit tests and `api.test.ts` / `concurrencyAndLive.test.ts` run against deterministic mocked Cosmos/Firebase adapters and an atomic ETag-enforcing shared store across two Express instances. Live cloud persistence and contention timings were additionally measured separately against real Azure Cosmos DB (Section 3).
 

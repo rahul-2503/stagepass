@@ -7,7 +7,7 @@ This report covers the complete **StagePass** verification suite across backend 
 ## 1. Automated Backend Suite (`backend/`)
 
 Command: `cd backend && npm run test:coverage`
-* **Result:** **10 / 10 test files passed — 75 / 75 tests passed** (`tsc --noEmit`: `0` errors)
+* **Result:** **11 / 11 test files passed — 76 / 76 tests passed** (`tsc --noEmit`: `0` errors)
 * **Coverage (`v8`):** **73.49% Statements/Lines**, **74.33% Branches**, **88.20% Functions** (`91.97%` across `src/application/`)
 
 *(Per-file breakdown in [`docs/test-report/backend-test-report.md`](backend-test-report.md).)*

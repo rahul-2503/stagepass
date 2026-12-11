@@ -1,5 +1,7 @@
 # StagePass
 
+**Live App on Azure:** https://stagepass-live.azurewebsites.net *(deployed in `Central India` right alongside Azure Cosmos DB `stagepass-cosmos-2612`, using `CloudJwtAuthAdapter` in production & Firebase Auth Emulator locally — note: Azure Static Web Apps regions weren't permitted by the student subscription region policy, so Azure App Service Linux hosts both the built React SPA and Node API together cleanly on one origin).*
+
 ### Why I Built It This Way
 
 If you have ever tried buying tickets for a big concert or an India match the second sales open, you already know the exact headache I wanted to solve here.
@@ -126,7 +128,7 @@ npm run build
 ## Tests, Benchmarks & What the Numbers Actually Showed
 
 ```powershell
-# Backend automated suite (75 passing) & live Cosmos DB load script
+# Backend automated suite (76 passing) & live Cosmos DB load script
 cd backend
 npm test
 npm run test:coverage
@@ -139,7 +141,7 @@ npm run test:coverage
 node tests/e2e/threeBrowserProof.mjs
 ```
 
-* **Backend (`10 / 10` files, `75 / 75` tests passing):** `73.49%` overall line coverage (`91.97%` across `src/application/`), `tsc --noEmit` exits cleanly with zero errors.
+* **Backend (`11 / 11` files, `76 / 76` tests passing):** `tsc --noEmit` exits cleanly with zero errors (`npm run test:coverage` report in [`backend-test-report.md`](docs/test-report/backend-test-report.md)).
 * **Frontend (`2 / 2` files, `10 / 10` tests passing):** `79.22%` overall line coverage (`85.35%` across `src/components/`), covering live SSE reconciliation, out-of-order replay, Wi-Fi recovery, `PRICE_CHANGED` prompts, admin metadata conflict reloads, and the `/pay/:holdId` Card/UPI gateway redirect.
 * **3-Browser Live Chrome Proof (`threeBrowserProof.mjs`):** Spins up three real headless Chrome sessions (*Rahul*, *Meera* with her SSE stream stalled so her modal stays stale, and a passive *Viewer*) against live Azure Cosmos DB. Rahul locks the last ticket and redirects to `/pay/:holdId`, the passive Viewer flips to `Sold Out` automatically without refreshing (`805 ms`), Meera's stale click gets hit with `409` `"This event has sold out."` (`377 ms`), Rahul finishes UPI payment and cancels from *My Bookings*, and Viewer's count restores back to `1`.
 * **Live Azure Cosmos DB Contention Run (`Central India`, `400 RU/s` shared Free Tier):**

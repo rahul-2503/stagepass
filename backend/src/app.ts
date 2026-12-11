@@ -1,5 +1,7 @@
 import cors from 'cors';
 import express, { Express } from 'express';
+import fs from 'node:fs';
+import path from 'node:path';
 import { AuthService } from './application/AuthService';
 import { BookingService } from './application/BookingService';
 import { EventService } from './application/EventService';
@@ -29,6 +31,7 @@ export interface AppDependencies {
   liveHub?: LiveAvailabilityHub;
   paymentHoldService?: PaymentHoldService;
   realEventImporter?: RealEventFeedImporter;
+  staticDir?: string;
 }
 
 /**
@@ -37,7 +40,15 @@ export interface AppDependencies {
 export function createApp(deps: AppDependencies): Express {
   const app = express();
 
-  app.use(cors({ origin: deps.corsOrigin }));
+  const allowedOrigins = deps.corsOrigin
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
+  app.use(
+    cors({
+      origin: allowedOrigins.length <= 1 ? allowedOrigins[0] ?? '*' : allowedOrigins,
+    })
+  );
   app.use(express.json());
 
   app.get('/api/health', (_req, res) => {
@@ -68,6 +79,26 @@ export function createApp(deps: AppDependencies): Express {
     const { holdRouter, gatewayRouter } = createPaymentRoutes(paymentController, authenticate);
     app.use('/api/holds', holdRouter);
     app.use('/api/payments', gatewayRouter);
+  }
+
+  app.use('/api', (_req, res) => {
+    res.status(404).json({
+      error: {
+        code: 'ROUTE_NOT_FOUND',
+        message: 'Requested endpoint does not exist',
+      },
+    });
+  });
+
+  if (deps.staticDir && fs.existsSync(path.join(deps.staticDir, 'index.html'))) {
+    app.use(express.static(deps.staticDir));
+    app.use((req, res, next) => {
+      if (req.method === 'GET' && !req.path.startsWith('/api')) {
+        res.sendFile(path.join(deps.staticDir!, 'index.html'));
+        return;
+      }
+      next();
+    });
   }
 
   app.use((_req, res) => {

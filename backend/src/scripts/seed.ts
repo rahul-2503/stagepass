@@ -1,6 +1,7 @@
 import { loadConfig } from '../config/env';
 import { buildContainer } from '../container';
 import { ConflictError } from '../domain/errors/DomainError';
+import { CloudJwtAuthAdapter } from '../infrastructure/auth/CloudJwtAuthAdapter';
 import { RealEventFeedImporter } from '../infrastructure/feeds/RealEventFeedImporter';
 
 const LEGACY_PLACEHOLDER_CODES = new Set([
@@ -12,7 +13,7 @@ const LEGACY_PLACEHOLDER_CODES = new Set([
 
 async function seed(): Promise<void> {
   const config = loadConfig();
-  const { authService, eventService, outboxDispatcher } = await buildContainer(config);
+  const { authService, eventService, authAdapter, outboxDispatcher } = await buildContainer(config);
 
   const adminEmail = process.env.SEED_ADMIN_EMAIL ?? 'admin@stagepass.dev';
   const adminPassword = process.env.SEED_ADMIN_PASSWORD ?? 'Admin@1234';
@@ -32,6 +33,14 @@ async function seed(): Promise<void> {
       throw error;
     }
   }
+  if (authAdapter instanceof CloudJwtAuthAdapter) {
+    await authAdapter.ensureCredentialForExistingUser({
+      name: 'StagePass Admin',
+      email: adminEmail,
+      password: adminPassword,
+      role: 'admin',
+    });
+  }
 
   const demoUserEmail = process.env.SEED_USER_EMAIL ?? 'user@stagepass.dev';
   const demoUserPassword = process.env.SEED_USER_PASSWORD ?? 'User@1234';
@@ -49,6 +58,14 @@ async function seed(): Promise<void> {
     } else {
       throw error;
     }
+  }
+  if (authAdapter instanceof CloudJwtAuthAdapter) {
+    await authAdapter.ensureCredentialForExistingUser({
+      name: 'Demo Attendee',
+      email: demoUserEmail,
+      password: demoUserPassword,
+      role: 'user',
+    });
   }
 
   // Retire legacy fictional starter codes cleanly (archives if historical bookings exist).
